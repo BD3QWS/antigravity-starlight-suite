@@ -376,11 +376,15 @@ async function main() {
       console.error('[starlight] Pass --app "<path-to-Antigravity>" or set AGY_STARLIGHT_APP.');
       process.exit(1);
     }
-    log(`Launching Antigravity (non-invasive CDP port ${opts.port}): ${bin}`);
-    child = spawn(bin, [`--remote-debugging-port=${opts.port}`, ...opts.extraArgs], {
-      detached: true,
-      stdio: 'ignore'
-    });
+    log(`Launching Antigravity (loopback-only CDP 127.0.0.1:${opts.port}): ${bin}`);
+    child = spawn(
+      bin,
+      ['--remote-debugging-address=127.0.0.1', `--remote-debugging-port=${opts.port}`, ...opts.extraArgs],
+      {
+        detached: true,
+        stdio: 'ignore'
+      }
+    );
     child.unref();
   }
 

@@ -5,6 +5,8 @@
 **只需一个零侵入套件，让你刚下的反重力，不再“反人类”。**
 
 > **一站式零侵入整合**：✨ **可选简体中文汉化**（`--with-zh` / `-WithZh`） · 🎨 **四图超清星穹皮肤 + 自动入夜** · 🌠 **动态星空流星雨** · 🐱 **星语猫娘桌宠** · 🧠 **思考力度条**
+>
+> **许可说明**：代码 MIT / 美术素材非商业（详见 [`NOTICE.md`](./NOTICE.md)） · **安全说明**：CDP 调试端口仅监听本机 `127.0.0.1`（不对外网或局域网开放）
 
 [![License: MIT](https://img.shields.io/badge/License-MIT_(仅原创代码)-7c5cff.svg)](./LICENSE)
 [![零侵入](https://img.shields.io/badge/注入方式-100%25_零侵入_CDP-38bdf8.svg)](#零侵入原理解释)
@@ -121,7 +123,7 @@ powershell -ExecutionPolicy Bypass -File .\windows\uninstall.ps1
 ## 🔒 零侵入原理解释
 
 1. `scripts/build-bundle.mjs` 将核心脚本、四张 WebP 壁纸、猫娘贴图与合成音频打包为单个本地注入文件 `dist/starlight-bundle.js`，并自动执行 `node --check` 语法硬检。
-2. `scripts/launch-starlight.mjs` 仅通过官方进程参数 `--remote-debugging-port=9229`（仅监听本机 `127.0.0.1`）启动 Antigravity，再借本地 Chrome DevTools Protocol（CDP）热注入 UI 层。
+2. `scripts/launch-starlight.mjs` 仅通过官方进程参数 `--remote-debugging-address=127.0.0.1 --remote-debugging-port=9229` 启动 Antigravity（**调试端口硬绑定并仅监听本机回环地址 `127.0.0.1`，局域网与外网均无法访问**），再借本地 Chrome DevTools Protocol（CDP）热注入 UI 层。
 3. **官方安装包、`app.asar` 与个人账户配置丝毫不改**；想切回原版界面，只需退出后直接点开官方图标即可。
 
 ---

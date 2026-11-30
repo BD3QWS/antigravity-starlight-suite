@@ -4,6 +4,8 @@
 
 **Non-invasive Starlight Theme, Dynamic Celestial Canvas, Cat-Girl Pet, Reasoning Effort Slider & Optional `zh-CN` Localization Suite for Google Antigravity**
 
+> **License Scope**: Code is **MIT** / Character & artwork assets are **non-commercial** (see [`NOTICE.md`](./NOTICE.md)) · **Security**: Local CDP port binds strictly to **`127.0.0.1`** (never exposed to LAN or Internet)
+
 [![License: MIT](https://img.shields.io/badge/License-MIT_(Code)-7c5cff.svg)](./LICENSE)
 [![Zero Invasive](https://img.shields.io/badge/Injection-100%25_Zero--Invasive_CDP-38bdf8.svg)](#how-it-works)
 [![i18n](https://img.shields.io/badge/Localization-Optional_zh--CN_Pack-f472b6.svg)](#installation)
@@ -120,7 +122,7 @@ node scripts/launch-starlight.mjs --bundle dist/custom.js
 ## 🔒 How It Works (100% Zero-Invasive)
 
 1. `scripts/build-bundle.mjs` packs core JS engines and WebP/WAV assets into one self-contained local JS file (`dist/starlight-bundle.js`) and runs `node --check` verification.
-2. `scripts/launch-starlight.mjs` launches your official Antigravity binary with `--remote-debugging-port=9229` (loopback `127.0.0.1` only) and injects the runtime overlay via Chrome DevTools Protocol (`Page.addScriptToEvaluateOnNewDocument` + `Runtime.evaluate`).
+2. `scripts/launch-starlight.mjs` launches your official Antigravity binary with `--remote-debugging-address=127.0.0.1 --remote-debugging-port=9229` (**strictly bound to loopback `127.0.0.1` — never reachable from LAN or public networks**) and injects the runtime overlay via Chrome DevTools Protocol (`Page.addScriptToEvaluateOnNewDocument` + `Runtime.evaluate`).
 3. **Official binaries, `app.asar`, and user config files are never touched.** Updating Antigravity or opening the original icon immediately gives you a 100% stock experience.
 
 ---
