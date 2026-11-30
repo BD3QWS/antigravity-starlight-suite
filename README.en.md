@@ -9,11 +9,21 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT_(Code)-7c5cff.svg)](./LICENSE)
 [![Zero Invasive](https://img.shields.io/badge/Injection-100%25_Zero--Invasive_CDP-38bdf8.svg)](#how-it-works)
 [![i18n](https://img.shields.io/badge/Localization-Optional_zh--CN_Pack-f472b6.svg)](#installation)
-[![Platform](https://img.shields.io/badge/Platform-macOS_(Stable)_%7C_Windows_(Beta)-a855f7.svg)](#installation)
+[![Platform](https://img.shields.io/badge/Platform-macOS_(Stable)_%7C_Windows_(Beta_·_Smoke--Tested)-a855f7.svg)](#installation)
 
 English | [简体中文](./README.md)
 
 </div>
+
+---
+
+## 🖼️ Live Preview · Signature Combos
+
+> **Recommended Combos**: **Twilight Star Sea + Vivid** (dazzling twin meteors & optical sky) & **Lavender Star Sea + Soft** (calm sanctuary for all-day focus)
+
+| 🌌 Twilight Star Sea + Vivid | 🌸 Lavender Star Sea + Soft |
+| :---: | :---: |
+| ![Twilight Star Sea + Vivid Preview](./docs/preview/starlight-dark-vivid.webp) | ![Lavender Star Sea + Soft Preview](./docs/preview/starlight-light-soft.webp) |
 
 ---
 
@@ -93,7 +103,7 @@ Quit any running Antigravity (`Cmd+Q`), then launch with:
 ./uninstall.sh
 ```
 
-### Windows (Beta)
+### Windows (Beta · Smoke-Tested)
 
 Open PowerShell in the cloned folder:
 ```powershell

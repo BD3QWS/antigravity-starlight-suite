@@ -11,11 +11,21 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT_(仅原创代码)-7c5cff.svg)](./LICENSE)
 [![零侵入](https://img.shields.io/badge/注入方式-100%25_零侵入_CDP-38bdf8.svg)](#零侵入原理解释)
 [![中文汉化](https://img.shields.io/badge/中文支持-内置可选_zh--CN_汉化层-f472b6.svg)](#一键安装指南)
-[![支持平台](https://img.shields.io/badge/平台-macOS_(稳定)_%7C_Windows_(Beta)-a855f7.svg)](#一键安装指南)
+[![支持平台](https://img.shields.io/badge/平台-macOS_(稳定)_%7C_Windows_(Beta_·_已初测跑通)-a855f7.svg)](#一键安装指南)
 
 简体中文 | [English](./README.en.md)
 
 </div>
+
+---
+
+## 🖼️ 实机封面 · 两大黄金搭配
+
+> **官方推荐组合**：**「暗紫星海 + 璀璨」**（极致璀璨，偶遇异色双子流星雨） & **「浅紫星海 + 柔和」**（天然静谧，全天专注办公不累眼）
+
+| 🌌 暗紫星海 + 璀璨模式（极致璀璨） | 🌸 浅紫星海 + 柔和模式（天然静谧） |
+| :---: | :---: |
+| ![暗紫星海 + 璀璨模式实机预览](./docs/preview/starlight-dark-vivid.webp) | ![浅紫星海 + 柔和模式实机预览](./docs/preview/starlight-light-soft.webp) |
 
 ---
 
@@ -94,7 +104,7 @@ cd antigravity-starlight-suite
 ./uninstall.sh
 ```
 
-### Windows（Beta 实验版）
+### Windows（Beta · 已初测跑通）
 
 在仓库目录打开 PowerShell：
 ```powershell

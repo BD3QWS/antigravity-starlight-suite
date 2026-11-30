@@ -675,7 +675,8 @@
     "Tell the agent what to do instead...": "告诉智能体接下来要怎么做…",
     "Skip": "跳过",
     "Submit (↵)": "提交 (↵)",
-    "Submit (↩)": "提交 (↩)"
+    "Submit (↩)": "提交 (↩)",
+    "Window": "窗口"
   },
   "greetings": [
     "星光就绪，今天想构建些什么？",
