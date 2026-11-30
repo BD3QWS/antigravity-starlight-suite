@@ -90,8 +90,8 @@ function buildZhLayer() {
 
 function buildSkinLayer() {
   const specs = [
-    { id: 'a-light', label: '浅紫星海（强力推荐）', short: '浅紫星海', tone: 'light', file: 'assets/wallpapers/starcat_A_light.webp' },
-    { id: 'a-dark',  label: '暗紫星海（推荐）',     short: '暗紫星海', tone: 'dark',  file: 'assets/wallpapers/starcat_A_dark.webp' },
+    { id: 'a-light', label: '浅紫星海（推荐）', short: '浅紫星海', tone: 'light', file: 'assets/wallpapers/starcat_A_light.webp' },
+    { id: 'a-dark',  label: '暗紫星海（推荐）', short: '暗紫星海', tone: 'dark',  file: 'assets/wallpapers/starcat_A_dark.webp' },
     { id: 'b-light', label: '浅紫特写',             short: '浅紫特写', tone: 'light', file: 'assets/wallpapers/starcat_B_light.webp' },
     { id: 'b-dark',  label: '暗紫特写',             short: '暗紫特写', tone: 'dark',  file: 'assets/wallpapers/starcat_B_dark.webp' }
   ];

@@ -5,16 +5,16 @@
   if (!Array.isArray(WALLPAPERS) || WALLPAPERS.length === 0) return;
   if (location.protocol === 'plugin:') return;
 
-  const STATE_KEY = '__agyStarSkinRuntimeV14_3';
+  const STATE_KEY = '__agyStarSkinRuntimeV14_6';
   const PREF_KEY = 'agyStarSkinPrefsV4';
-  for (const oldKey of ['__agyStarSkinRuntimeV1', '__agyStarSkinRuntimeV2', '__agyStarSkinRuntimeV3', '__agyStarSkinRuntimeV4', '__agyStarSkinRuntimeV5', '__agyStarSkinRuntimeV6', '__agyStarSkinRuntimeV7', '__agyStarSkinRuntimeV8', '__agyStarSkinRuntimeV9', '__agyStarSkinRuntimeV10', '__agyStarSkinRuntimeV11', '__agyStarSkinRuntimeV12', '__agyStarSkinRuntimeV13', '__agyStarSkinRuntimeV14', '__agyStarSkinRuntimeV14_1', '__agyStarSkinRuntimeV14_2']) {
+  for (const oldKey of ['__agyStarSkinRuntimeV1', '__agyStarSkinRuntimeV2', '__agyStarSkinRuntimeV3', '__agyStarSkinRuntimeV4', '__agyStarSkinRuntimeV5', '__agyStarSkinRuntimeV6', '__agyStarSkinRuntimeV7', '__agyStarSkinRuntimeV8', '__agyStarSkinRuntimeV9', '__agyStarSkinRuntimeV10', '__agyStarSkinRuntimeV11', '__agyStarSkinRuntimeV12', '__agyStarSkinRuntimeV13', '__agyStarSkinRuntimeV14', '__agyStarSkinRuntimeV14_1', '__agyStarSkinRuntimeV14_2', '__agyStarSkinRuntimeV14_3', '__agyStarSkinRuntimeV14_4', '__agyStarSkinRuntimeV14_5']) {
     try { window[oldKey]?.destroy?.(); } catch (_) {}
   }
   if (window[STATE_KEY]?.installed && window[STATE_KEY]?.doc === document) return;
   try { window[STATE_KEY]?.destroy?.(); } catch (_) {}
 
   const DEFAULT_PREFS = {
-    wallpaperId: 'a-light', // Default: 浅紫星海（强力推荐）!
+    wallpaperId: 'a-light', // Default: 浅紫星海（推荐）!
     outputMode: 'glass',    // 'glass' (DSH per-line/paragraph bubbles) | 'transparent' (full glassless)
     opacity: 90,            // wallpaper opacity 15..100
     glassScale: 100,        // multiplier 40..200
@@ -117,16 +117,54 @@
     return WALLPAPERS.find((w) => w.id === prefs.wallpaperId) || WALLPAPERS[0];
   }
 
+  let colorProbeCtx = null;
+  const colorParseCache = new Map();
+
   function parseRgba(bg) {
     if (!bg || bg === 'transparent' || bg === 'rgba(0, 0, 0, 0)') return null;
-    const m = bg.match(/rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)(?:\s*,\s*([\d.]+))?\s*\)/i);
-    if (!m) return null;
-    return {
-      r: Number(m[1]),
-      g: Number(m[2]),
-      b: Number(m[3]),
-      a: m[4] !== undefined ? Number(m[4]) : 1
-    };
+    // Fast path 1: classic comma-separated rgb/rgba
+    const m = bg.match(/^rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)(?:\s*,\s*([\d.]+))?\s*\)$/i);
+    if (m) {
+      return {
+        r: Number(m[1]),
+        g: Number(m[2]),
+        b: Number(m[3]),
+        a: m[4] !== undefined ? Number(m[4]) : 1
+      };
+    }
+    // Fast path 2: modern CSS Color 4 space-separated rgb(r g b / a)
+    const m2 = bg.match(/^rgba?\(\s*([\d.]+)\s+([\d.]+)\s+([\d.]+)(?:\s*\/\s*([\d.]+%?))?\s*\)$/i);
+    if (m2) {
+      let a = 1;
+      if (m2[4] !== undefined) {
+        a = m2[4].endsWith('%') ? Number(m2[4].slice(0, -1)) / 100 : Number(m2[4]);
+      }
+      return { r: Number(m2[1]), g: Number(m2[2]), b: Number(m2[3]), a };
+    }
+    // Universal CSS Color 4 decoder (oklch, oklab, color(srgb ...), color(display-p3 ...), hsl, etc.)
+    if (colorParseCache.has(bg)) return colorParseCache.get(bg);
+    let parsed = null;
+    try {
+      if (!colorProbeCtx) {
+        const c = document.createElement('canvas');
+        c.width = 1;
+        c.height = 1;
+        colorProbeCtx = c.getContext('2d', { willReadFrequently: true });
+      }
+      if (colorProbeCtx) {
+        colorProbeCtx.clearRect(0, 0, 1, 1);
+        colorProbeCtx.fillStyle = 'rgba(0, 0, 0, 0)';
+        colorProbeCtx.fillStyle = bg;
+        colorProbeCtx.fillRect(0, 0, 1, 1);
+        const d = colorProbeCtx.getImageData(0, 0, 1, 1).data;
+        if (d[3] > 0) {
+          parsed = { r: d[0], g: d[1], b: d[2], a: d[3] / 255 };
+        }
+      }
+    } catch (_) {}
+    if (colorParseCache.size > 512) colorParseCache.clear();
+    colorParseCache.set(bg, parsed);
+    return parsed;
   }
 
   function isNeutralSurface(bg) {
@@ -361,20 +399,26 @@
         box-shadow: none !important;
       }
 
-      /* Wallpaper-driven Auto Night-Ink / Day-Ink engine (v14):
-         Makes Dark Starlight look 100% native & harmonious even inside Light-mode host (ZERO white plaster blocks!) */
+      /* Wallpaper-driven Auto Night-Ink / Day-Ink engine (v14.6):
+         NEVER apply -webkit-text-fill-color on generic text (it inherits across Shadow DOM boundaries and breaks Shadow DOM plugins!).
+         Reserve -webkit-text-fill-color STRICTLY for background-clip: text shimmer elements! */
       html.agy-star-on[data-agy-star-auto-ink="to-light"] [data-agy-star-ink="primary"] {
         color: #f3eeff !important;
-        -webkit-text-fill-color: #f3eeff !important;
       }
       html.agy-star-on[data-agy-star-auto-ink="to-light"] [data-agy-star-ink="muted"] {
         color: #cdc3eb !important;
-        -webkit-text-fill-color: #cdc3eb !important;
+      }
+      html.agy-star-on[data-agy-star-auto-ink="to-light"] [data-agy-star-ink="shimmer"] {
+        color: #f3eeff !important;
+        -webkit-text-fill-color: #f3eeff !important;
+      }
+      html.agy-star-on[data-agy-star-auto-ink="to-light"] :is(#acm-cdp-composer-host, #acm-cdp-topbar-host) {
+        -webkit-text-fill-color: initial !important;
       }
       html.agy-star-on[data-agy-star-auto-ink="to-light"] [data-agy-star-darkcard] {
-        background-color: rgba(24, 19, 44, 0.90) !important;
-        backdrop-filter: blur(20px) saturate(135%) !important;
-        -webkit-backdrop-filter: blur(20px) saturate(135%) !important;
+        background-color: rgba(24, 19, 44, 0.94) !important;
+        backdrop-filter: blur(22px) saturate(135%) !important;
+        -webkit-backdrop-filter: blur(22px) saturate(135%) !important;
         border-color: rgba(186, 160, 250, 0.30) !important;
         color: #f2edff !important;
       }
@@ -398,8 +442,14 @@
         background-color: rgba(14, 10, 28, 0.56) !important;
         border: 1px solid rgba(186, 160, 250, 0.20) !important;
       }
-      html.agy-star-on[data-agy-star-auto-ink="to-light"] :is([role="dialog"], [role="menu"], [role="listbox"]) {
+      html.agy-star-on[data-agy-star-auto-ink="to-light"] :is([role="menu"], [role="listbox"], [data-testid="model-selector-panel"]) {
+        background-color: rgba(20, 16, 36, 0.96) !important;
+        border-color: rgba(186, 160, 250, 0.28) !important;
         color: #f2edff !important;
+      }
+      html.agy-star-on[data-agy-star-auto-ink="to-light"] .ces-ag-section {
+        color: #ebe2ff !important;
+        border-color: rgba(186, 160, 250, 0.22) !important;
       }
       html.agy-star-on[data-agy-star-auto-ink="to-light"] a {
         color: #a6d0ff !important;
@@ -521,6 +571,52 @@
     return Math.min(maxCap, Math.max(0.02, baseVal * (prefs.glassScale / 100))).toFixed(2);
   }
 
+  function syncShadowPlugins(autoInkMode) {
+    const hosts = document.querySelectorAll('#acm-cdp-composer-host, #acm-cdp-topbar-host');
+    for (const host of hosts) {
+      const sr = host.shadowRoot;
+      if (!sr) continue;
+      let st = sr.getElementById('agy-star-acm-dark');
+      if (autoInkMode === 'to-light') {
+        if (!st) {
+          st = document.createElement('style');
+          st.id = 'agy-star-acm-dark';
+          st.textContent = `
+:host, :host([data-theme="light"]) {
+  --acm-bg: rgba(18, 14, 34, 0.94) !important;
+  --acm-surface: rgba(24, 19, 44, 0.96) !important;
+  --acm-surface-solid: #18132c !important;
+  --acm-well: rgba(164, 134, 248, 0.14) !important;
+  --acm-hover: rgba(186, 160, 250, 0.22) !important;
+  --acm-track: rgba(186, 160, 250, 0.20) !important;
+  --acm-border: rgba(186, 160, 250, 0.24) !important;
+  --acm-border-strong: rgba(186, 160, 250, 0.36) !important;
+  --acm-control-border: rgba(186, 160, 250, 0.38) !important;
+  --acm-ink: #f3eeff !important;
+  --acm-ink-secondary: #cdc3eb !important;
+  --acm-ink-muted: #a699cc !important;
+  --acm-accent: #7da6ff !important;
+  --acm-accent-hover: #9bbbff !important;
+  --acm-accent-ink: #0c0a18 !important;
+  --acm-good: #4ade80 !important;
+  --acm-good-tint: rgba(74, 222, 128, 0.16) !important;
+  --acm-good-border: rgba(74, 222, 128, 0.36) !important;
+  --acm-warn: #fbbf24 !important;
+  --acm-danger: #f87171 !important;
+  --acm-shadow: 0 14px 36px rgba(6, 4, 16, 0.56), 0 2px 10px rgba(6, 4, 16, 0.36) !important;
+  color: #f3eeff !important;
+  color-scheme: dark !important;
+}
+*, *::before, *::after { -webkit-text-fill-color: initial; }
+`;
+          sr.appendChild(st);
+        }
+      } else if (st) {
+        st.remove();
+      }
+    }
+  }
+
   function applyPalette(isDark, wpTone) {
     const html = document.documentElement;
     const effTone = wpTone || (isDark ? 'dark' : 'light');
@@ -535,9 +631,11 @@
       html.setAttribute('data-agy-star-auto-ink', 'to-dark');
     } else {
       html.removeAttribute('data-agy-star-auto-ink');
-      // Clear any previously tagged ink overrides when returning to matched theme
-      if (root) {
-        for (const el of root.querySelectorAll('[data-agy-star-ink], [data-agy-star-darkcard], [data-agy-star-darkcard-sub]')) {
+      syncShadowPlugins(null);
+      // Clear any previously tagged ink overrides when returning to matched theme (include body portals!)
+      const cleanRoot = document.body || root;
+      if (cleanRoot) {
+        for (const el of cleanRoot.querySelectorAll('[data-agy-star-ink], [data-agy-star-darkcard], [data-agy-star-darkcard-sub]')) {
           el.removeAttribute('data-agy-star-ink');
           el.removeAttribute('data-agy-star-darkcard');
           el.removeAttribute('data-agy-star-darkcard-sub');
@@ -794,30 +892,47 @@
       }
     }
 
-    // 6. Auto Night-Ink / Day-Ink selective neutral-text & white-card conversion (v14.2)
-    //    - Converts opaque white floating approval/tool cards inside chat into harmonious dark-purple glass cards
+    // 6. Auto Night-Ink / Day-Ink selective neutral-text & white-card conversion (v14.4)
+    //    - Scans BOTH #root AND document.body portals (model selector, Context Monitor popover, dialogs, menus!)
+    //    - Converts opaque white floating approval/popover cards into harmonious dark-purple glass cards
     //    - Flips ONLY neutral dark/gray text & shimmer status bars to crisp starlight white (NEVER white-on-white!)
     //    - Preserves chromatic colors (+108 green, -18 red, primary colored buttons, syntax highlights)
     const autoInkMode = document.documentElement.getAttribute('data-agy-star-auto-ink');
+    syncShadowPlugins(autoInkMode);
     if (autoInkMode === 'to-light' || autoInkMode === 'to-dark') {
+      const scanScopes = [root];
+      if (document.body) {
+        for (const child of document.body.children) {
+          if (child === root) continue;
+          if (child.hasAttribute('data-agy-star-ui')) continue;
+          const tag = child.tagName;
+          if (tag === 'SCRIPT' || tag === 'STYLE' || tag === 'LINK' || tag === 'CANVAS') continue;
+          if (child.id && child.id.startsWith('agy-star-')) continue;
+          scanScopes.push(child);
+        }
+      }
+
       if (autoInkMode === 'to-light') {
         // Step 6a: Clear small opaque white topbar corner buttons (e.g. top-right pane toggle square!)
-        // AND convert bright neutral white approval/tool cards into harmonious dark-purple glass cards!
-        for (const box of root.querySelectorAll('div, section, form, button')) {
-          if (box.closest('[data-agy-star-ui], .xterm, .integrated-terminal, .monaco-editor, .cm-editor')) continue;
-          const bcs = getComputedStyle(box);
-          const bgc = parseRgba(bcs.backgroundColor);
-          if (!bgc || bgc.a < 0.65) continue;
-          const spread = Math.max(bgc.r, bgc.g, bgc.b) - Math.min(bgc.r, bgc.g, bgc.b);
-          const lum = bgc.r * 0.299 + bgc.g * 0.587 + bgc.b * 0.114;
-          if (spread <= 28 && lum >= 195) {
-            const r = box.getBoundingClientRect();
-            if (r.top <= 56 && r.height <= 64 && r.width <= 260) {
-              mark(box, 'data-agy-star-clear');
-            } else if (r.width >= 180 && r.height >= 44) {
-              if (box.parentElement?.closest('[data-agy-star-darkcard]')) {
+        // AND convert bright neutral white approval/tool/popover cards (including body portals!) into dark-purple glass!
+        for (const scope of scanScopes) {
+          const candidates = [scope, ...scope.querySelectorAll('div, section, form, button, aside, nav, [role="dialog"], [role="menu"], [role="listbox"]')];
+          for (const box of candidates) {
+            if (box === root) continue;
+            if (box.closest('[data-agy-star-ui], .xterm, .integrated-terminal, .monaco-editor, .cm-editor')) continue;
+            const bcs = getComputedStyle(box);
+            const bgc = parseRgba(bcs.backgroundColor);
+            if (!bgc || bgc.a < 0.65) continue;
+            const spread = Math.max(bgc.r, bgc.g, bgc.b) - Math.min(bgc.r, bgc.g, bgc.b);
+            const lum = bgc.r * 0.299 + bgc.g * 0.587 + bgc.b * 0.114;
+            if (spread <= 28 && lum >= 195) {
+              const r = box.getBoundingClientRect();
+              if (r.width === 0 || r.height === 0) continue;
+              if (scope === root && r.top <= 56 && r.height <= 64 && r.width <= 260) {
+                mark(box, 'data-agy-star-clear');
+              } else if (box.parentElement?.closest('[data-agy-star-darkcard]') && r.width >= 48 && r.height >= 20) {
                 mark(box, 'data-agy-star-darkcard-sub');
-              } else {
+              } else if (r.width >= 140 && r.height >= 40) {
                 mark(box, 'data-agy-star-darkcard');
               }
             }
@@ -827,7 +942,7 @@
 
       const findOpaqueBgLum = (node) => {
         let cur = node;
-        for (let d = 0; cur && cur !== document.body && d < 7; d++, cur = cur.parentElement) {
+        for (let d = 0; cur && cur !== document.body && d < 14; d++, cur = cur.parentElement) {
           const bg = parseRgba(getComputedStyle(cur).backgroundColor);
           if (bg && bg.a >= 0.72) {
             return bg.r * 0.299 + bg.g * 0.587 + bg.b * 0.114;
@@ -836,45 +951,48 @@
         return null;
       };
 
-      const inkNodes = root.querySelectorAll('h1, h2, h3, h4, h5, h6, p, li, blockquote, span, a, label, button, div, time, strong, em, svg');
-      for (const el of inkNodes) {
-        if (el.hasAttribute('data-agy-star-ink')) continue;
-        if (el.closest('[data-agy-star-ui], .xterm, .integrated-terminal, .monaco-editor, .cm-editor')) continue;
-        const cs = getComputedStyle(el);
-        // Skip colored primary submit buttons (e.g., blue Send/Submit button)
-        const bgc = parseRgba(cs.backgroundColor);
-        if (bgc && bgc.a >= 0.55) {
-          const bgSpread = Math.max(bgc.r, bgc.g, bgc.b) - Math.min(bgc.r, bgc.g, bgc.b);
-          if (bgSpread > 40) continue;
-        }
+      for (const scope of scanScopes) {
+        const inkNodes = scope.querySelectorAll('h1, h2, h3, h4, h5, h6, p, li, blockquote, span, a, label, button, div, time, strong, em, svg');
+        for (const el of inkNodes) {
+          if (el.hasAttribute('data-agy-star-ink')) continue;
+          if (el.shadowRoot || el.id === 'acm-cdp-composer-host' || el.id === 'acm-cdp-topbar-host') continue;
+          if (el.closest('[data-agy-star-ui], #acm-cdp-composer-host, #acm-cdp-topbar-host, .xterm, .integrated-terminal, .monaco-editor, .cm-editor')) continue;
+          const cs = getComputedStyle(el);
+          // Skip colored primary submit buttons (e.g., blue Send/Submit/Open Panel button)
+          const bgc = parseRgba(cs.backgroundColor);
+          if (bgc && bgc.a >= 0.55) {
+            const bgSpread = Math.max(bgc.r, bgc.g, bgc.b) - Math.min(bgc.r, bgc.g, bgc.b);
+            if (bgSpread > 40) continue;
+          }
 
-        // Handle gradient shimmer status text (e.g. live focus progress line using background-clip: text!)
-        const isClippedText = cs.webkitBackgroundClip === 'text' || cs.backgroundClip === 'text';
-        if (autoInkMode === 'to-light' && isClippedText) {
-          saved.push([el, 'data-agy-star-ink', null]);
-          el.setAttribute('data-agy-star-ink', 'primary');
-          continue;
-        }
+          // Handle gradient shimmer status text (e.g. live focus progress line using background-clip: text!)
+          const isClippedText = cs.webkitBackgroundClip === 'text' || cs.backgroundClip === 'text';
+          if (autoInkMode === 'to-light' && isClippedText) {
+            saved.push([el, 'data-agy-star-ink', null]);
+            el.setAttribute('data-agy-star-ink', 'shimmer');
+            continue;
+          }
 
-        const cc = parseRgba(cs.color);
-        if (!cc) continue;
-        const spread = Math.max(cc.r, cc.g, cc.b) - Math.min(cc.r, cc.g, cc.b);
-        if (spread > 38) continue; // Preserve chromatic text (+108 green, -18 red, blue links, etc.)
-        const lum = cc.r * 0.299 + cc.g * 0.587 + cc.b * 0.114;
+          const cc = parseRgba(cs.color);
+          if (!cc) continue;
+          const spread = Math.max(cc.r, cc.g, cc.b) - Math.min(cc.r, cc.g, cc.b);
+          if (spread > 38) continue; // Preserve chromatic text (+108 green, -18 red, blue links, etc.)
+          const lum = cc.r * 0.299 + cc.g * 0.587 + cc.b * 0.114;
 
-        if (autoInkMode === 'to-light' && lum < 165) {
-          // Hard guard: NEVER turn text white if it still sits on an un-darkened bright white card!
-          const effBgLum = findOpaqueBgLum(el);
-          if (effBgLum !== null && effBgLum > 180) continue;
-          const kind = lum < 92 ? 'primary' : 'muted';
-          saved.push([el, 'data-agy-star-ink', null]);
-          el.setAttribute('data-agy-star-ink', kind);
-        } else if (autoInkMode === 'to-dark' && lum > 155) {
-          const effBgLum = findOpaqueBgLum(el);
-          if (effBgLum !== null && effBgLum < 80) continue;
-          const kind = lum > 205 ? 'primary' : 'muted';
-          saved.push([el, 'data-agy-star-ink', null]);
-          el.setAttribute('data-agy-star-ink', kind);
+          if (autoInkMode === 'to-light' && lum < 165) {
+            // Hard guard: NEVER turn text white if it still sits on an un-darkened bright white card!
+            const effBgLum = findOpaqueBgLum(el);
+            if (effBgLum !== null && effBgLum > 180) continue;
+            const kind = lum < 92 ? 'primary' : 'muted';
+            saved.push([el, 'data-agy-star-ink', null]);
+            el.setAttribute('data-agy-star-ink', kind);
+          } else if (autoInkMode === 'to-dark' && lum > 155) {
+            const effBgLum = findOpaqueBgLum(el);
+            if (effBgLum !== null && effBgLum < 80) continue;
+            const kind = lum > 205 ? 'primary' : 'muted';
+            saved.push([el, 'data-agy-star-ink', null]);
+            el.setAttribute('data-agy-star-ink', kind);
+          }
         }
       }
     }
@@ -897,6 +1015,7 @@
       document.documentElement.classList.remove('agy-star-on');
       document.documentElement.removeAttribute('data-agy-star-mode');
       document.documentElement.removeAttribute('data-agy-star-auto-ink');
+      syncShadowPlugins(null);
       if (layer) layer.style.display = 'none';
       restoreAllTracked();
       lastThemeDark = null;
@@ -1324,6 +1443,7 @@
     document.documentElement.removeAttribute('data-agy-star-mode');
     document.documentElement.removeAttribute('data-agy-star-mismatch');
     document.documentElement.removeAttribute('data-agy-star-auto-ink');
+    syncShadowPlugins(null);
     restoreAllTracked();
     delete window[STATE_KEY];
   }
@@ -1341,12 +1461,13 @@
     observer = new MutationObserver((mutations) => {
       if (!active || !getActiveWallpaper()) return;
       for (const m of mutations) {
-        if (m.target?.closest?.('[data-agy-star-ui]')) continue;
+        const t = m.target;
+        if (t?.nodeType === 1 && (t.closest?.('[data-agy-star-ui]') || (t.id && t.id.startsWith('agy-star-')))) continue;
         scheduleScan();
         break;
       }
     });
-    observer.observe(root, { childList: true, subtree: true });
+    observer.observe(document.body || root, { childList: true, subtree: true });
     observer.observe(document.documentElement, { attributes: true, attributeFilter: ['class', 'data-theme', 'style'] });
     window.addEventListener('keydown', onKeydown);
     setTimeout(applySlogan, 600);

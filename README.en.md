@@ -21,7 +21,7 @@ English | [简体中文](./README.md)
 
 One zero-dependency, **100% non-invasive** suite that transforms Google Antigravity's desktop UI via local Chrome DevTools Protocol (CDP) runtime injection — **never touching `Antigravity.app`, `Antigravity.exe`, or `app.asar`**.
 
-### 1. Four-Piece Starlight Wallpaper & Frosted-Glass Skin Engine (`star-skin.js`)
+### 1. Four-Piece Starlight Wallpaper, Auto Dark-Ink & Live Quota Slogans (`star-skin.js`)
 - **4 curated HD WebP presets** in a clean 2×2 switcher:
   - **Lavender Star Sea** (`a-light`, *Recommended Default*)
   - **Twilight Star Sea** (`a-dark`, *Recommended*)
@@ -29,7 +29,12 @@ One zero-dependency, **100% non-invasive** suite that transforms Google Antigrav
   - **Twilight Close-Up** (`b-dark`, edge-guided anime line-art sharpening)
 - **Dual Surface Modes**: switch freely between **Frosted Bubbles** (per-paragraph readability glass) and **Full Transparent** (zero backdrop clutter).
 - **Wallpaper-Driven Auto Dark-Ink Engine**: switching to dark wallpapers while Antigravity is in Light Mode automatically shifts glass surfaces to deep translucent violet, adapts neutral dark text/icons while preserving diff greens/reds (`+108` / `-18`), darkens approval modals with real-background luminance guards, and eliminates nested list boxes.
-- **Live Quota Poetic Slogans**: reads real-time quota tiers via React Fiber with 5 dynamic starlight mottos + hover percentage tooltip.
+- **Live Quota-Aware Welcome Slogans (5 Dynamic Tiers)**: reads real-time remaining model quota via React Fiber and automatically adapts the welcome greeting across 5 poetic starlight tiers (**hover to see exact remaining percentage**, click to toggle Photo Mode `"星穹无界，逸想成真"`, or preview all 5 tiers from the switcher panel):
+  - `80%+` → `星光就绪，今天想构建些什么？`
+  - `50%–79%` → `星轨正明，前路皆可驰骋`
+  - `20%–49%` → `星河未央，灵感仍在巡航`
+  - `1%–19%` → `星辉尚存，尚可逆流而上`
+  - `0%` → `长夜无星，唯有静待天明`
 
 ### 2. Real-Time Dynamic Starlight Canvas (`star-motion.js`)
 - **Anchored Optical Starfield**: 4× supersampled offscreen optical stars (no harsh `+` crosses), 61% upper sky / 39% lower sky, 50% warm starlight gold / 50% moon-white.

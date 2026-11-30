@@ -326,7 +326,7 @@ async function injectTarget(target, bundleSource, fingerprint) {
 
     const guardedSource = `
 ;(function(){
-  if (window.__agyStarlightBundleFp === ${JSON.stringify(fingerprint)} && window.__agyStarSkinRuntimeV14_3?.installed) return;
+  if (window.__agyStarlightBundleFp === ${JSON.stringify(fingerprint)} && document.documentElement.classList.contains('agy-star-on')) return;
   window.__agyStarlightBundleFp = ${JSON.stringify(fingerprint)};
 ${bundleSource}
 })();`;
