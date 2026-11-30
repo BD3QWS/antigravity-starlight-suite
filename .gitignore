@@ -1,0 +1,10 @@
+# Build output
+dist/
+*.tmp
+*.log
+
+# OS & Editor clutter
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

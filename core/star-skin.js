@@ -1,0 +1,1363 @@
+/* Antigravity Star Skin v4 (DSH line-by-line AI bubbles, exact opacities: input 14% / AI 17% / user 23% / right pane 30%) */
+(function (WALLPAPERS) {
+  'use strict';
+  if (typeof window === 'undefined' || typeof document === 'undefined') return;
+  if (!Array.isArray(WALLPAPERS) || WALLPAPERS.length === 0) return;
+  if (location.protocol === 'plugin:') return;
+
+  const STATE_KEY = '__agyStarSkinRuntimeV14_3';
+  const PREF_KEY = 'agyStarSkinPrefsV4';
+  for (const oldKey of ['__agyStarSkinRuntimeV1', '__agyStarSkinRuntimeV2', '__agyStarSkinRuntimeV3', '__agyStarSkinRuntimeV4', '__agyStarSkinRuntimeV5', '__agyStarSkinRuntimeV6', '__agyStarSkinRuntimeV7', '__agyStarSkinRuntimeV8', '__agyStarSkinRuntimeV9', '__agyStarSkinRuntimeV10', '__agyStarSkinRuntimeV11', '__agyStarSkinRuntimeV12', '__agyStarSkinRuntimeV13', '__agyStarSkinRuntimeV14', '__agyStarSkinRuntimeV14_1', '__agyStarSkinRuntimeV14_2']) {
+    try { window[oldKey]?.destroy?.(); } catch (_) {}
+  }
+  if (window[STATE_KEY]?.installed && window[STATE_KEY]?.doc === document) return;
+  try { window[STATE_KEY]?.destroy?.(); } catch (_) {}
+
+  const DEFAULT_PREFS = {
+    wallpaperId: 'a-light', // Default: 浅紫星海（强力推荐）!
+    outputMode: 'glass',    // 'glass' (DSH per-line/paragraph bubbles) | 'transparent' (full glassless)
+    opacity: 90,            // wallpaper opacity 15..100
+    glassScale: 100,        // multiplier 40..200
+    sloganMode: 'auto'      // 'auto' (live quota) | 'photo'
+  };
+
+  const QUOTA_SLOGANS = [
+    { min: 80, label: '80%+', text: '星光就绪，今天想构建些什么？' },
+    { min: 50, label: '50-79%', text: '星轨正明，前路皆可驰骋' },
+    { min: 20, label: '20-49%', text: '星河未央，灵感仍在巡航' },
+    { min: 1,  label: '1-19%', text: '星辉尚存，尚可逆流而上' },
+    { min: 0,  label: '0%', text: '长夜无星，唯有静待天明' }
+  ];
+  const SLOGAN_PHOTO = '星穹无界，逸想成真';
+  const ALL_SLOGAN_TEXTS = new Set([...QUOTA_SLOGANS.map((s) => s.text), SLOGAN_PHOTO]);
+  const UPSTREAM_GREETING_RE = /^(?:你好(?:[，,]\s*[\s\S]+)?[，,]今天想(?:完成|构建)什么？|嗨[，,]\s*[\s\S]+[，,]今天想构建什么？|欢迎回来(?:[，,]\s*[\s\S]+)?[，。]我们从哪里继续？|很高兴见到你(?:[，,]\s*[\s\S]+)?[，。]接下来做什么？|Hi\s+[\s\S]+?,\s*what can we get done today\?|Hey\s+[\s\S]+?,\s*what should we build today\?|Welcome back[\s\S]*?Where should we pick up\?|Good to see you[\s\S]*?What's next\?)$/i;
+  let previewTierIdx = -1; // -1 = live quota, 0..4 = manual preview of each quota tier
+  let quotaPollTimer = null;
+
+  function loadPrefs() {
+    try {
+      const raw = window.localStorage?.getItem(PREF_KEY);
+      if (!raw) return { ...DEFAULT_PREFS };
+      const parsed = JSON.parse(raw);
+      return {
+        wallpaperId: typeof parsed.wallpaperId === 'string' ? parsed.wallpaperId : DEFAULT_PREFS.wallpaperId,
+        outputMode: parsed.outputMode === 'transparent' ? 'transparent' : 'glass',
+        opacity: Number.isFinite(Number(parsed.opacity)) ? Math.min(100, Math.max(15, Number(parsed.opacity))) : DEFAULT_PREFS.opacity,
+        glassScale: Number.isFinite(Number(parsed.glassScale)) ? Math.min(200, Math.max(40, Number(parsed.glassScale))) : DEFAULT_PREFS.glassScale,
+        sloganMode: parsed.sloganMode === 'photo' ? 'photo' : 'auto'
+      };
+    } catch (_) {
+      return { ...DEFAULT_PREFS };
+    }
+  }
+
+  function savePrefs(p) {
+    try { window.localStorage?.setItem(PREF_KEY, JSON.stringify(p)); } catch (_) {}
+  }
+
+  let prefs = loadPrefs();
+  let root = null;
+  let layer = null;
+  let styleEl = null;
+  let uiWrap = null;
+  let panelOpen = false;
+  let active = true;
+  let scanTimer = null;
+  let observer = null;
+  let saved = [];
+  let seen = new WeakSet();
+  let lastThemeDark = null;
+
+  const PROTECT_SEL = '.xterm,.integrated-terminal,[role="dialog"],[role="menu"],[role="listbox"],[data-agy-star-ui],[data-testid="model-selector-panel"],.ces-ag-section,.ces-root,.ces-set';
+
+  function mark(el, attr) {
+    if (!el.hasAttribute(attr)) {
+      saved.push([el, attr, null]);
+      el.setAttribute(attr, '');
+    }
+  }
+
+  function restoreEntry([el, attr, value]) {
+    try {
+      if (value === null) el.removeAttribute(attr);
+      else el.setAttribute(attr, value);
+    } catch (_) {}
+  }
+
+  function restoreAllTracked() {
+    for (let i = saved.length - 1; i >= 0; i--) restoreEntry(saved[i]);
+    saved = [];
+    seen = new WeakSet();
+  }
+
+  function detectAppDark() {
+    const html = document.documentElement;
+    const cls = (html.className || '').toLowerCase();
+    const dt = (html.getAttribute('data-theme') || '').toLowerCase();
+    if (dt === 'dark' || /\bdark\b/.test(cls)) return true;
+    if (dt === 'light' || /\blight\b/.test(cls)) return false;
+
+    const sampleEl = document.body || root;
+    if (sampleEl) {
+      const col = getComputedStyle(sampleEl).color || '';
+      const m = col.match(/rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)/i);
+      if (m) {
+        const lum = Number(m[1]) * 0.299 + Number(m[2]) * 0.587 + Number(m[3]) * 0.114;
+        return lum > 140;
+      }
+    }
+    return false;
+  }
+
+  function getActiveWallpaper() {
+    if (prefs.wallpaperId === 'off') return null;
+    if (prefs.wallpaperId === 'auto') {
+      return WALLPAPERS.find((w) => w.id === 'a-light') || WALLPAPERS[0];
+    }
+    return WALLPAPERS.find((w) => w.id === prefs.wallpaperId) || WALLPAPERS[0];
+  }
+
+  function parseRgba(bg) {
+    if (!bg || bg === 'transparent' || bg === 'rgba(0, 0, 0, 0)') return null;
+    const m = bg.match(/rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)(?:\s*,\s*([\d.]+))?\s*\)/i);
+    if (!m) return null;
+    return {
+      r: Number(m[1]),
+      g: Number(m[2]),
+      b: Number(m[3]),
+      a: m[4] !== undefined ? Number(m[4]) : 1
+    };
+  }
+
+  function isNeutralSurface(bg) {
+    const c = parseRgba(bg);
+    if (!c || c.a < 0.35) return false;
+    const spread = Math.max(c.r, c.g, c.b) - Math.min(c.r, c.g, c.b);
+    return spread <= 30;
+  }
+
+  function classifyDiffColor(bg) {
+    const c = parseRgba(bg);
+    if (!c || c.a < 0.4) return null;
+    if (c.g > c.r + 14 && c.g > c.b + 10) return 'add';
+    if (c.r > c.g + 14 && c.r > c.b + 10) return 'del';
+    return null;
+  }
+
+  function ensureStyle() {
+    if (styleEl && styleEl.isConnected) return;
+    styleEl = document.createElement('style');
+    styleEl.id = 'agy-star-skin-style-v4';
+    styleEl.textContent = `
+      /* Base full-window wallpaper canvas */
+      html.agy-star-on, html.agy-star-on body {
+        background: var(--agy-star-base) !important;
+      }
+      html.agy-star-on #root, html.agy-star-on #app {
+        position: relative !important;
+        z-index: 1 !important;
+        background: transparent !important;
+      }
+
+      /* Transparent structural wrappers & dot-rail column cleanup */
+      html.agy-star-on [data-agy-star-clear] {
+        background-color: transparent !important;
+        background-image: none !important;
+        backdrop-filter: none !important;
+        -webkit-backdrop-filter: none !important;
+        box-shadow: none !important;
+        --tw-ring-shadow: 0 0 #0000 !important;
+        --tw-shadow: 0 0 #0000 !important;
+        border-color: transparent !important;
+        border-width: 0 !important;
+        outline: none !important;
+      }
+
+      /* Unified translucent MAIN sidebar ONLY (tagged via JS so narrow dot-rail <nav> NEVER gets tinted!) */
+      html.agy-star-on [data-agy-star-sidebar] {
+        background-color: var(--agy-star-sidebar-bg) !important;
+        backdrop-filter: blur(18px) saturate(130%) !important;
+        -webkit-backdrop-filter: blur(18px) saturate(130%) !important;
+        border-color: var(--agy-star-border) !important;
+      }
+      html.agy-star-on [data-agy-star-sidebar] :is(div, section, ul, ol, header, footer, button, a):not([aria-selected="true"]):not([aria-current="true"]):not([data-state="active"]) {
+        background-color: transparent !important;
+        background-image: none !important;
+        backdrop-filter: none !important;
+        box-shadow: none !important;
+        border-color: transparent !important;
+      }
+      html.agy-star-on [data-agy-star-sidebar] :is(button, a):hover {
+        background-color: var(--agy-star-hover-bg) !important;
+        border-radius: 8px;
+      }
+      html.agy-star-on [data-agy-star-sidebar] :is([aria-selected="true"], [aria-current="true"], [data-state="active"]) {
+        background-color: var(--agy-star-selected-bg) !important;
+        box-shadow: inset 3px 0 0 var(--agy-star-accent);
+        border-radius: 8px;
+      }
+
+      /* Unified translucent top bar (zero breadcrumb title bubble) */
+      html.agy-star-on :is(header, .titlebar, [role="tablist"]) {
+        background-color: var(--agy-star-header-bg) !important;
+        backdrop-filter: blur(16px) saturate(125%) !important;
+        -webkit-backdrop-filter: blur(16px) saturate(125%) !important;
+        border-color: var(--agy-star-border) !important;
+      }
+      html.agy-star-on :is(header, .titlebar, [data-testid="breadcrumb-segment"], [data-testid="breadcrumb-segment"] *) {
+        background-color: transparent !important;
+        background-image: none !important;
+        box-shadow: none !important;
+        border-color: transparent !important;
+      }
+
+      /* Popovers, dropdowns & Settings dialogs */
+      html.agy-star-on :is([role="dialog"], [role="menu"], [role="listbox"]) {
+        background-color: var(--agy-star-popover-bg) !important;
+        backdrop-filter: blur(24px) saturate(130%) !important;
+        -webkit-backdrop-filter: blur(24px) saturate(130%) !important;
+        border-color: var(--agy-star-border) !important;
+      }
+
+      /* Main conversation sheet & its parent/dot-rail wrappers: ZERO border, ring, or white backdrop */
+      html.agy-star-on .agy-sheet,
+      html.agy-star-on .agy-sheet > div,
+      html.agy-star-on [data-agy-star-sheet-host] {
+        background-color: transparent !important;
+        background-image: none !important;
+        border: none !important;
+        border-color: transparent !important;
+        outline: none !important;
+        box-shadow: none !important;
+        --tw-ring-shadow: 0 0 #0000 !important;
+        --tw-shadow: 0 0 #0000 !important;
+      }
+      html.agy-star-on [data-agy-star-fade],
+      html.agy-star-on .md-sticky-message-bleed,
+      html.agy-star-on .md-sticky-message-bleed::before,
+      html.agy-star-on .md-sticky-message-bleed::after {
+        background: transparent !important;
+        background-image: none !important;
+        box-shadow: none !important;
+        border: none !important;
+      }
+
+      /* User message bubbles: airy 13% translucent frosted glass */
+      html.agy-star-on :is([data-testid="user-message-bubble"], .agy-user-bubble, .agy-user-bubble-frame) {
+        background-color: var(--agy-star-bubble-bg) !important;
+        backdrop-filter: blur(7px) saturate(120%) !important;
+        -webkit-backdrop-filter: blur(7px) saturate(120%) !important;
+        border: 1px solid var(--agy-star-bubble-border) !important;
+        box-shadow: 0 2px 10px var(--agy-star-shadow) !important;
+      }
+      html.agy-star-on :is([data-testid="user-message-bubble"], .agy-user-bubble, .agy-user-bubble-frame) > div {
+        background-color: transparent !important;
+      }
+
+      /* Single-layer composer input box: ultra-clear crystal glass (4% tint + subtle blur(3px)) */
+      html.agy-star-on [data-agy-star-composer-wrap] {
+        background-color: transparent !important;
+        background-image: none !important;
+        backdrop-filter: none !important;
+        border: none !important;
+        box-shadow: none !important;
+      }
+      html.agy-star-on .surface-composer {
+        background-color: var(--agy-star-composer-bg) !important;
+        background-image: none !important;
+        backdrop-filter: blur(3px) saturate(112%) !important;
+        -webkit-backdrop-filter: blur(3px) saturate(112%) !important;
+        border: 1px solid var(--agy-star-composer-border) !important;
+        border-radius: 20px !important;
+        box-shadow: 0 3px 14px var(--agy-star-shadow) !important;
+      }
+      html.agy-star-on .surface-composer::before,
+      html.agy-star-on .surface-composer::after,
+      html.agy-star-on .surface-composer *:not([role="menu"]):not([role="listbox"]):not(button[type="submit"]):not(button[aria-label*="Send"]):not(button[aria-label*="发送"])::before,
+      html.agy-star-on .surface-composer *:not([role="menu"]):not([role="listbox"]):not(button[type="submit"]):not(button[aria-label*="Send"]):not(button[aria-label*="发送"])::after {
+        background: transparent !important;
+      }
+      html.agy-star-on .surface-composer :is(.surface-composer-card, form, textarea, [contenteditable="true"], div, section):not([role="menu"]):not([role="listbox"]) {
+        background-color: transparent !important;
+        background-image: none !important;
+        backdrop-filter: none !important;
+        box-shadow: none !important;
+      }
+      html.agy-star-on .surface-composer-card { border: none !important; }
+
+      /* DSH-style per-line / per-paragraph AI text backing (17% opacity, hugs each line/item, NEVER wraps bottom files-changed bars!) */
+      html.agy-star-on[data-agy-star-mode="glass"] [data-agy-star-line] {
+        display: block;
+        width: fit-content !important;
+        max-width: 100% !important;
+        background-color: var(--agy-star-ai-line-bg) !important;
+        backdrop-filter: blur(8px) saturate(120%) !important;
+        -webkit-backdrop-filter: blur(8px) saturate(120%) !important;
+        border: none !important;
+        border-radius: 7px !important;
+        padding: 3px 9px !important;
+        margin-top: 3px !important;
+        margin-bottom: 3px !important;
+        box-shadow: none !important;
+      }
+      html.agy-star-on[data-agy-star-mode="glass"] li[data-agy-star-line] {
+        display: list-item !important;
+        width: fit-content !important;
+      }
+
+      /* Right auxiliary / diff / file preview pane: ~70% transparent (30% opacity) frosted glass! */
+      html.agy-star-on [data-agy-star-rightpane] {
+        background-color: var(--agy-star-rightpane-bg) !important;
+        background-image: none !important;
+        backdrop-filter: blur(16px) saturate(130%) !important;
+        -webkit-backdrop-filter: blur(16px) saturate(130%) !important;
+        border: 1px solid var(--agy-star-border) !important;
+        border-radius: 14px !important;
+        box-shadow: none !important;
+      }
+      html.agy-star-on [data-agy-star-rightpane] :is(div, section, article, main, header, table, thead, tbody, tr, td, th, pre, code):not([data-agy-diff-add]):not([data-agy-diff-del]):not([role="menu"]):not([role="dialog"]):not([role="listbox"]):not(button) {
+        background-color: transparent !important;
+        background-image: none !important;
+      }
+      html.agy-star-on [data-agy-diff-add] {
+        background-color: var(--agy-star-diff-add) !important;
+      }
+      html.agy-star-on [data-agy-diff-del] {
+        background-color: var(--agy-star-diff-del) !important;
+      }
+      html.agy-star-on :is(.monaco-editor, .monaco-editor .monaco-editor-background, .monaco-editor .margin, .monaco-editor .margin-view-overlays, .cm-editor, .cm-gutters) {
+        background-color: transparent !important;
+      }
+
+      /* True Full-Transparent Mode (v12): AI replies, user messages, composer input, sidebar, header & right pane ALL glassless & transparent! */
+      html.agy-star-on[data-agy-star-mode="transparent"] [data-agy-star-sidebar],
+      html.agy-star-on[data-agy-star-mode="transparent"] :is(header, .titlebar, [role="tablist"]),
+      html.agy-star-on[data-agy-star-mode="transparent"] [data-agy-star-rightpane] {
+        background-color: transparent !important;
+        background-image: none !important;
+        backdrop-filter: none !important;
+        -webkit-backdrop-filter: none !important;
+        border-color: transparent !important;
+        box-shadow: none !important;
+      }
+      html.agy-star-on[data-agy-star-mode="transparent"] [data-agy-star-sidebar] :is([aria-selected="true"], [aria-current="true"], [data-state="active"]) {
+        background-color: transparent !important;
+        box-shadow: inset 3px 0 0 var(--agy-star-accent) !important;
+      }
+      html.agy-star-on[data-agy-star-mode="transparent"] :is([data-testid="user-message-bubble"], .agy-user-bubble, .agy-user-bubble-frame) {
+        background-color: transparent !important;
+        background-image: none !important;
+        backdrop-filter: none !important;
+        -webkit-backdrop-filter: none !important;
+        border-color: transparent !important;
+        box-shadow: none !important;
+      }
+      html.agy-star-on[data-agy-star-mode="transparent"] .surface-composer {
+        background-color: transparent !important;
+        background-image: none !important;
+        backdrop-filter: none !important;
+        -webkit-backdrop-filter: none !important;
+        border: 1px solid var(--agy-star-composer-border) !important;
+        box-shadow: none !important;
+      }
+
+      /* Wallpaper-driven Auto Night-Ink / Day-Ink engine (v14):
+         Makes Dark Starlight look 100% native & harmonious even inside Light-mode host (ZERO white plaster blocks!) */
+      html.agy-star-on[data-agy-star-auto-ink="to-light"] [data-agy-star-ink="primary"] {
+        color: #f3eeff !important;
+        -webkit-text-fill-color: #f3eeff !important;
+      }
+      html.agy-star-on[data-agy-star-auto-ink="to-light"] [data-agy-star-ink="muted"] {
+        color: #cdc3eb !important;
+        -webkit-text-fill-color: #cdc3eb !important;
+      }
+      html.agy-star-on[data-agy-star-auto-ink="to-light"] [data-agy-star-darkcard] {
+        background-color: rgba(24, 19, 44, 0.90) !important;
+        backdrop-filter: blur(20px) saturate(135%) !important;
+        -webkit-backdrop-filter: blur(20px) saturate(135%) !important;
+        border-color: rgba(186, 160, 250, 0.30) !important;
+        color: #f2edff !important;
+      }
+      html.agy-star-on[data-agy-star-auto-ink="to-light"] [data-agy-star-darkcard-sub] {
+        background-color: rgba(164, 134, 248, 0.14) !important;
+        border-color: rgba(186, 160, 250, 0.22) !important;
+      }
+      html.agy-star-on[data-agy-star-auto-ink="to-light"] :is(textarea, input, [contenteditable="true"]) {
+        color: #f5f0ff !important;
+        caret-color: #d4beff !important;
+      }
+      html.agy-star-on[data-agy-star-auto-ink="to-light"] :is(textarea, input)::placeholder {
+        color: rgba(214, 202, 245, 0.68) !important;
+      }
+      html.agy-star-on[data-agy-star-auto-ink="to-light"] code:not(pre code) {
+        background-color: rgba(164, 134, 248, 0.22) !important;
+        color: #f4ecff !important;
+        border: 1px solid rgba(196, 172, 255, 0.22) !important;
+      }
+      html.agy-star-on[data-agy-star-auto-ink="to-light"] pre {
+        background-color: rgba(14, 10, 28, 0.56) !important;
+        border: 1px solid rgba(186, 160, 250, 0.20) !important;
+      }
+      html.agy-star-on[data-agy-star-auto-ink="to-light"] :is([role="dialog"], [role="menu"], [role="listbox"]) {
+        color: #f2edff !important;
+      }
+      html.agy-star-on[data-agy-star-auto-ink="to-light"] a {
+        color: #a6d0ff !important;
+      }
+      html.agy-star-on[data-agy-star-auto-ink="to-light"] [data-agy-star-line] {
+        border: none !important;
+      }
+
+      html.agy-star-on[data-agy-star-auto-ink="to-dark"] [data-agy-star-ink="primary"] {
+        color: #1f1936 !important;
+      }
+      html.agy-star-on[data-agy-star-auto-ink="to-dark"] [data-agy-star-ink="muted"] {
+        color: #544978 !important;
+      }
+      html.agy-star-on[data-agy-star-auto-ink="to-dark"] :is(textarea, input, [contenteditable="true"]) {
+        color: #1f1936 !important;
+        caret-color: #7c56e0 !important;
+      }
+      html.agy-star-on[data-agy-star-auto-ink="to-dark"] :is(textarea, input)::placeholder {
+        color: rgba(76, 62, 118, 0.62) !important;
+      }
+      html.agy-star-on[data-agy-star-auto-ink="to-dark"] code:not(pre code) {
+        background-color: rgba(138, 104, 232, 0.14) !important;
+        color: #2f2058 !important;
+      }
+
+      /* Floating wallpaper switcher pill */
+      #agy-star-switcher-wrap {
+        position: fixed;
+        right: 14px;
+        bottom: 12px;
+        z-index: 2147483000;
+        font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", sans-serif;
+        user-select: none;
+      }
+      #agy-star-switcher-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 2px;
+        height: 28px;
+        padding: 0 4px;
+        border-radius: 999px;
+        background: rgba(28, 22, 46, 0.74);
+        color: #f3ecff;
+        border: 1px solid rgba(196, 172, 255, 0.36);
+        backdrop-filter: blur(14px) saturate(130%);
+        box-shadow: 0 4px 16px rgba(15, 10, 30, 0.26);
+        font-size: 12px;
+        opacity: 0.76;
+        transition: opacity 0.18s ease, box-shadow 0.18s ease;
+      }
+      #agy-star-switcher-pill:hover, #agy-star-switcher-wrap.open #agy-star-switcher-pill {
+        opacity: 1;
+        box-shadow: 0 6px 20px rgba(115, 86, 200, 0.36);
+      }
+      #agy-star-switcher-pill button {
+        all: unset;
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        padding: 0 7px;
+        height: 22px;
+        border-radius: 999px;
+        color: inherit;
+        font-size: 12px;
+        line-height: 1;
+        transition: background 0.15s ease;
+      }
+      #agy-star-switcher-pill button:hover { background: rgba(188, 160, 255, 0.24); }
+      #agy-star-switcher-panel {
+        position: absolute;
+        right: 0;
+        bottom: 36px;
+        width: 280px;
+        padding: 12px;
+        border-radius: 16px;
+        background: rgba(24, 20, 40, 0.92);
+        color: #f4eeff;
+        border: 1px solid rgba(196, 172, 255, 0.34);
+        backdrop-filter: blur(22px) saturate(140%);
+        box-shadow: 0 12px 34px rgba(10, 6, 24, 0.45);
+        display: none;
+        flex-direction: column;
+        gap: 10px;
+      }
+      #agy-star-switcher-wrap.open #agy-star-switcher-panel { display: flex; }
+      .agy-sp-title { font-size: 12px; font-weight: 600; color: #dfd2ff; }
+      .agy-sp-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+      .agy-sp-btn {
+        all: unset;
+        cursor: pointer;
+        text-align: center;
+        padding: 7px 4px;
+        border-radius: 10px;
+        font-size: 11.5px;
+        color: #e9e0ff;
+        background: rgba(255, 255, 255, 0.07);
+        border: 1px solid rgba(196, 172, 255, 0.2);
+        transition: all 0.15s ease;
+        white-space: nowrap;
+      }
+      .agy-sp-btn:hover { background: rgba(186, 158, 255, 0.22); }
+      .agy-sp-btn.active {
+        background: linear-gradient(135deg, rgba(154, 118, 245, 0.6), rgba(114, 148, 248, 0.52));
+        border-color: rgba(220, 200, 255, 0.75);
+        color: #ffffff;
+        font-weight: 600;
+      }
+      .agy-sp-row { display: flex; flex-direction: column; gap: 4px; font-size: 11px; color: #cbbcf0; }
+      .agy-sp-row-head { display: flex; justify-content: space-between; align-items: center; }
+      .agy-sp-slider { width: 100%; accent-color: #b494ff; cursor: pointer; }
+      .agy-sp-hint { font-size: 10px; color: rgba(215, 200, 250, 0.68); line-height: 1.4; }
+    `;
+    document.head.appendChild(styleEl);
+  }
+
+  function sc(baseVal, maxCap = 0.88) {
+    return Math.min(maxCap, Math.max(0.02, baseVal * (prefs.glassScale / 100))).toFixed(2);
+  }
+
+  function applyPalette(isDark, wpTone) {
+    const html = document.documentElement;
+    const effTone = wpTone || (isDark ? 'dark' : 'light');
+    const visualDark = effTone === 'dark';
+    const lightOnDark = !isDark && visualDark;
+    const darkOnLight = isDark && !visualDark;
+
+    html.removeAttribute('data-agy-star-mismatch');
+    if (lightOnDark) {
+      html.setAttribute('data-agy-star-auto-ink', 'to-light');
+    } else if (darkOnLight) {
+      html.setAttribute('data-agy-star-auto-ink', 'to-dark');
+    } else {
+      html.removeAttribute('data-agy-star-auto-ink');
+      // Clear any previously tagged ink overrides when returning to matched theme
+      if (root) {
+        for (const el of root.querySelectorAll('[data-agy-star-ink], [data-agy-star-darkcard], [data-agy-star-darkcard-sub]')) {
+          el.removeAttribute('data-agy-star-ink');
+          el.removeAttribute('data-agy-star-darkcard');
+          el.removeAttribute('data-agy-star-darkcard-sub');
+        }
+      }
+    }
+
+    // Palette strictly follows the ACTIVE WALLPAPER tone (true harmonious glass, zero white plaster mismatch!)
+    if (visualDark) {
+      html.style.setProperty('--agy-star-base', '#0c0a18');
+      html.style.setProperty('--agy-star-sidebar-bg', `rgba(14, 11, 26, ${sc(0.32)})`);
+      html.style.setProperty('--agy-star-header-bg', `rgba(14, 11, 26, ${sc(0.24)})`);
+      html.style.setProperty('--agy-star-hover-bg', 'rgba(186, 160, 255, 0.15)');
+      html.style.setProperty('--agy-star-selected-bg', 'rgba(154, 122, 242, 0.26)');
+      html.style.setProperty('--agy-star-accent', '#c2a6ff');
+      html.style.setProperty('--agy-star-border', 'rgba(182, 156, 248, 0.18)');
+      html.style.setProperty('--agy-star-popover-bg', 'rgba(20, 16, 36, 0.94)');
+      html.style.setProperty('--agy-star-composer-bg', `rgba(18, 14, 34, ${sc(lightOnDark ? 0.16 : 0.08)})`);
+      html.style.setProperty('--agy-star-composer-border', 'rgba(176, 152, 255, 0.44)');
+      html.style.setProperty('--agy-star-bubble-bg', `rgba(30, 22, 58, ${sc(lightOnDark ? 0.30 : 0.20)})`);
+      html.style.setProperty('--agy-star-bubble-border', 'rgba(186, 160, 250, 0.26)');
+      html.style.setProperty('--agy-star-ai-line-bg', `rgba(18, 14, 34, ${sc(lightOnDark ? 0.24 : 0.18)})`);
+      html.style.setProperty('--agy-star-rightpane-bg', `rgba(16, 12, 30, ${sc(lightOnDark ? 0.26 : 0.16)})`);
+      html.style.setProperty('--agy-star-diff-add', 'rgba(34, 197, 94, 0.16)');
+      html.style.setProperty('--agy-star-diff-del', 'rgba(239, 68, 68, 0.16)');
+      html.style.setProperty('--agy-star-shadow', 'rgba(5, 3, 14, 0.26)');
+    } else {
+      html.style.setProperty('--agy-star-base', '#f6f2ff');
+      html.style.setProperty('--agy-star-sidebar-bg', `rgba(248, 244, 255, ${sc(0.26)})`);
+      html.style.setProperty('--agy-star-header-bg', `rgba(248, 244, 255, ${sc(0.20)})`);
+      html.style.setProperty('--agy-star-hover-bg', 'rgba(148, 118, 230, 0.12)');
+      html.style.setProperty('--agy-star-selected-bg', 'rgba(148, 114, 236, 0.18)');
+      html.style.setProperty('--agy-star-accent', '#8e6ce2');
+      html.style.setProperty('--agy-star-border', 'rgba(150, 124, 218, 0.14)');
+      html.style.setProperty('--agy-star-popover-bg', 'rgba(255, 253, 255, 0.92)');
+      html.style.setProperty('--agy-star-composer-bg', `rgba(255, 253, 255, ${sc(0.04)})`);
+      html.style.setProperty('--agy-star-composer-border', 'rgba(142, 112, 224, 0.44)');
+      html.style.setProperty('--agy-star-bubble-bg', `rgba(255, 253, 255, ${sc(0.17)})`);
+      html.style.setProperty('--agy-star-bubble-border', 'rgba(168, 142, 236, 0.28)');
+      html.style.setProperty('--agy-star-ai-line-bg', `rgba(255, 253, 255, ${sc(0.17)})`);
+      html.style.setProperty('--agy-star-rightpane-bg', `rgba(252, 249, 255, ${sc(0.15)})`);
+      html.style.setProperty('--agy-star-diff-add', 'rgba(34, 197, 94, 0.12)');
+      html.style.setProperty('--agy-star-diff-del', 'rgba(239, 68, 68, 0.12)');
+      html.style.setProperty('--agy-star-shadow', 'rgba(98, 72, 168, 0.08)');
+    }
+  }
+
+  function scan() {
+    if (!active || !root) return;
+    const wp = getActiveWallpaper();
+    if (!wp) return;
+
+    for (let i = saved.length - 1; i >= 0; i--) {
+      if (!saved[i][0].isConnected) {
+        restoreEntry(saved[i]);
+        seen.delete(saved[i][0]);
+        saved.splice(i, 1);
+      }
+    }
+
+    const isDark = detectAppDark();
+    if (lastThemeDark !== isDark) {
+      lastThemeDark = isDark;
+      applyPalette(isDark, wp.tone);
+    }
+
+    // 0. Tag ONLY the true left main sidebar (left <= 24px, width >= 150px, tall > 55% height)
+    for (const sb of root.querySelectorAll('.bg-sidebar, aside, nav, [role="navigation"]')) {
+      if (sb.closest(PROTECT_SEL) || sb.hasAttribute('data-agy-star-sidebar')) continue;
+      const r = sb.getBoundingClientRect();
+      if (r.left <= 24 && r.width >= 150 && r.width <= 420 && r.height > innerHeight * 0.55) {
+        if (!sb.parentElement?.closest('[data-agy-star-sidebar]')) {
+          mark(sb, 'data-agy-star-sidebar');
+        }
+      }
+    }
+
+    // 0b. Clear any opaque wrapper shells immediately around .surface-composer so input box is truly translucent!
+    for (const comp of root.querySelectorAll('.surface-composer')) {
+      for (let p = comp.parentElement, d = 0; p && p !== root && d < 3; p = p.parentElement, d++) {
+        if (p.matches('.agy-sheet') || p.closest(PROTECT_SEL)) break;
+        const r = p.getBoundingClientRect();
+        if (r.height > 320 || r.width > innerWidth * 0.85) break;
+        if (!p.hasAttribute('data-agy-star-composer-wrap')) {
+          mark(p, 'data-agy-star-composer-wrap');
+        }
+      }
+    }
+
+    // 1. Strip white/dark linear-gradient fade overlays
+    for (const fade of root.querySelectorAll('.pointer-events-none')) {
+      if (seen.has(fade) || fade.closest(PROTECT_SEL)) continue;
+      const r = fade.getBoundingClientRect();
+      if (r.height > 10 && r.height <= 120 && r.width > 180) {
+        const bgImg = getComputedStyle(fade).backgroundImage || '';
+        if (bgImg.includes('gradient')) {
+          mark(fade, 'data-agy-star-fade');
+          seen.add(fade);
+        }
+      }
+    }
+
+    // 2. Clean up .agy-sheet host borders/rings AND narrow vertical dot-indicator rail (<nav>/<aside>/<div> NOT in main sidebar!)
+    for (const sheet of root.querySelectorAll('.agy-sheet')) {
+      for (let p = sheet.parentElement, depth = 0; p && p !== root && depth < 3; p = p.parentElement, depth++) {
+        if (!seen.has(p) && !p.closest(PROTECT_SEL) && !p.matches('[data-agy-star-sidebar]')) {
+          mark(p, 'data-agy-star-sheet-host');
+          seen.add(p);
+        }
+      }
+    }
+    for (const el of root.querySelectorAll('div, aside, nav, [role="navigation"], ul, ol')) {
+      if (seen.has(el) || el.closest(PROTECT_SEL) || el.matches('[data-agy-star-sidebar]') || el.closest('[data-agy-star-sidebar], .surface-composer')) continue;
+      const cs = getComputedStyle(el);
+      if (cs.position === 'fixed') continue;
+      const r = el.getBoundingClientRect();
+      if (r.width >= 6 && r.width <= 96 && r.height >= 80 && r.left >= 120 && r.left <= innerWidth * 0.45) {
+        mark(el, 'data-agy-star-clear');
+        seen.add(el);
+      }
+    }
+
+    // 3. Detect right auxiliary / diff / artifact pane reliably & make it a ~70% transparent frosted pane!
+    // Find any panel starting on the right half (or right of chat column) containing diff/code/artifact content
+    const rightAnchors = [];
+    for (const el of root.querySelectorAll('div, section, main, article')) {
+      if (el.closest(PROTECT_SEL) || el.closest('.bg-sidebar, aside, nav, [role="navigation"]')) continue;
+      if (el.querySelector('.surface-composer, [aria-label="Agent response"], [aria-label="智能体回复"]')) continue;
+      if (el.closest('[aria-label="Agent response"], [aria-label="智能体回复"], .surface-composer')) continue;
+      const cs = getComputedStyle(el);
+      if (cs.position === 'fixed') continue;
+      const z = Number(cs.zIndex);
+      if (Number.isFinite(z) && z >= 10) continue;
+      const r = el.getBoundingClientRect();
+      if (r.left > innerWidth * 0.30 && r.width > 240 && r.height > innerHeight * 0.40) {
+        if (isNeutralSurface(cs.backgroundColor)) {
+          rightAnchors.push({ el, area: r.width * r.height });
+        }
+      }
+    }
+    if (rightAnchors.length > 0) {
+      rightAnchors.sort((a, b) => b.area - a.area);
+      const topRight = rightAnchors[0].el;
+      if (!topRight.hasAttribute('data-agy-star-rightpane')) {
+        mark(topRight, 'data-agy-star-rightpane');
+      }
+      // Convert solid green/red diff lines inside right pane to crisp translucent highlights
+      for (const node of topRight.querySelectorAll('div, tr, td, pre, span')) {
+        if (seen.has(node) || node.closest(PROTECT_SEL) || node.matches('button, [role="button"]')) continue;
+        const cbg = getComputedStyle(node).backgroundColor;
+        const diffKind = classifyDiffColor(cbg);
+        if (diffKind === 'add') {
+          mark(node, 'data-agy-diff-add');
+          seen.add(node);
+        } else if (diffKind === 'del') {
+          mark(node, 'data-agy-diff-del');
+          seen.add(node);
+        }
+      }
+    }
+
+    // 4. Make large layout wrapper containers transparent (NEVER touch fixed overlays / lightboxes!)
+    const wrappers = root.querySelectorAll('div, main, section');
+    for (const el of wrappers) {
+      if (seen.has(el) || el.closest(PROTECT_SEL)) continue;
+      if (el.hasAttribute('data-agy-star-rightpane') || el.closest('[data-agy-star-rightpane]')) continue;
+      if (el.matches('.bg-sidebar, aside, nav, [role="navigation"], header, .titlebar, .surface-composer, .surface-composer-card, .agy-sheet, [data-testid="user-message-bubble"], .agy-user-bubble, .agy-user-bubble-frame, button, [role="button"]')) continue;
+      if (el.closest('.surface-composer, .bg-sidebar, aside, nav, [role="navigation"], [data-testid="user-message-bubble"], .agy-user-bubble, .agy-user-bubble-frame')) continue;
+      const cs = getComputedStyle(el);
+      if (cs.position === 'fixed') continue;
+      const z = Number(cs.zIndex);
+      if (Number.isFinite(z) && z >= 10) continue;
+      const r = el.getBoundingClientRect();
+      if (r.width < 220 || r.height < innerHeight * 0.35) continue;
+      if (isNeutralSurface(cs.backgroundColor)) {
+        mark(el, 'data-agy-star-clear');
+        seen.add(el);
+      }
+    }
+
+    // 5. DSH-style per-line / per-paragraph AI text bubbles (v11: resilient to Antigravity v2.36+ DOM renames & React re-renders!)
+    const USER_MSG_SEL = '[data-testid="user-message-bubble"], .agy-user-bubble, .agy-user-bubble-frame, [data-testid="user-input-step"], [aria-label="User message"], [aria-label="用户消息"]';
+    const AI_LINE_EXCLUDE_SEL = `${PROTECT_SEL}, ${USER_MSG_SEL}, [data-agy-star-sidebar], [data-agy-star-rightpane], .bg-sidebar, aside, nav, [role="navigation"], header, .titlebar, [role="tablist"], .surface-composer, form, [contenteditable="true"], [data-agy-slogan-host], pre, table, button, [role="button"], .files-changed-header, [data-testid="cleared-step-notice"], [data-testid="cascade-system-message-toolbar"]`;
+
+    const tagAiLinesIn = (container) => {
+      let tagged = 0;
+      const lines = container.querySelectorAll('p, h1, h2, h3, h4, h5, h6, li, blockquote');
+      for (const ln of lines) {
+        if (ln.closest(AI_LINE_EXCLUDE_SEL)) continue;
+        // Prevent nested box-in-box on <li> containing nested sub-lists (<ul>/<ol>):
+        // let child <p> & child <li> get their own crisp individual bubbles instead of double-wrapping!
+        if (ln.tagName === 'LI' && ln.querySelector('ul, ol')) continue;
+        // Avoid double-wrapping <p> inside leaf <li> or <blockquote>
+        if (ln.tagName === 'P') {
+          const parentLi = ln.parentElement?.closest('li');
+          if (parentLi && !parentLi.querySelector('ul, ol')) continue;
+          if (ln.parentElement?.closest('blockquote')) continue;
+        }
+        // Skip empty / tiny decorative labels
+        const txt = (ln.textContent || '').trim();
+        if (!txt) continue;
+        const cs = getComputedStyle(ln);
+        if (cs.position === 'fixed') continue;
+        const r = ln.getBoundingClientRect();
+        if (r.width < 18 || r.height < 10) continue;
+        // Do NOT cache in `seen` WeakSet: React streaming re-renders may strip custom attributes, so always re-ensure!
+        if (!ln.hasAttribute('data-agy-star-line')) {
+          mark(ln, 'data-agy-star-line');
+        }
+        tagged += 1;
+      }
+      return tagged;
+    };
+
+    let matchedLines = 0;
+    // Tier 1: Explicit response containers (EN + ZH + flexible v2.36+ aria/testid variants)
+    const respContainers = root.querySelectorAll(
+      '[aria-label="Agent response"], [aria-label="智能体回复"], [aria-label*="Agent" i], [aria-label*="Assistant" i], [aria-label*="回复"], [data-testid="agent-response"], [data-testid*="agent-response" i], [data-testid*="assistant-message" i]'
+    );
+    for (const rc of respContainers) {
+      if (rc.closest(PROTECT_SEL) || rc.closest(USER_MSG_SEL)) continue;
+      const proseBlocks = rc.querySelectorAll('.prose, [class*="prose"], .markdown-body, [class*="markdown" i]');
+      if (proseBlocks.length > 0) {
+        for (const pb of proseBlocks) {
+          if (pb.closest(AI_LINE_EXCLUDE_SEL)) continue;
+          matchedLines += tagAiLinesIn(pb);
+        }
+      } else {
+        matchedLines += tagAiLinesIn(rc);
+      }
+    }
+
+    // Tier 2: Direct Markdown / Prose containers inside main chat area (when aria-label was changed/removed)
+    if (matchedLines === 0) {
+      const mdBlocks = root.querySelectorAll('.prose, [class*="prose"], .markdown-body, [class*="markdown" i], [data-testid*="markdown" i]');
+      for (const md of mdBlocks) {
+        if (md.closest(AI_LINE_EXCLUDE_SEL)) continue;
+        matchedLines += tagAiLinesIn(md);
+      }
+    }
+
+    // Tier 3: Structural fallback inside chat sheet/main column (immune to future CSS class hashing!)
+    if (matchedLines === 0) {
+      const chatHost = root.querySelector('.agy-sheet') || root.querySelector('main') || root;
+      if (chatHost && !chatHost.closest(PROTECT_SEL)) {
+        // Only activate fallback when actual conversation messages exist (keeps empty welcome screen clean)
+        const hasConvo = Boolean(
+          chatHost.querySelector(USER_MSG_SEL) ||
+          chatHost.querySelectorAll('p, li').length >= 3
+        );
+        if (hasConvo) {
+          tagAiLinesIn(chatHost);
+        }
+      }
+    }
+
+    // 6. Auto Night-Ink / Day-Ink selective neutral-text & white-card conversion (v14.2)
+    //    - Converts opaque white floating approval/tool cards inside chat into harmonious dark-purple glass cards
+    //    - Flips ONLY neutral dark/gray text & shimmer status bars to crisp starlight white (NEVER white-on-white!)
+    //    - Preserves chromatic colors (+108 green, -18 red, primary colored buttons, syntax highlights)
+    const autoInkMode = document.documentElement.getAttribute('data-agy-star-auto-ink');
+    if (autoInkMode === 'to-light' || autoInkMode === 'to-dark') {
+      if (autoInkMode === 'to-light') {
+        // Step 6a: Clear small opaque white topbar corner buttons (e.g. top-right pane toggle square!)
+        // AND convert bright neutral white approval/tool cards into harmonious dark-purple glass cards!
+        for (const box of root.querySelectorAll('div, section, form, button')) {
+          if (box.closest('[data-agy-star-ui], .xterm, .integrated-terminal, .monaco-editor, .cm-editor')) continue;
+          const bcs = getComputedStyle(box);
+          const bgc = parseRgba(bcs.backgroundColor);
+          if (!bgc || bgc.a < 0.65) continue;
+          const spread = Math.max(bgc.r, bgc.g, bgc.b) - Math.min(bgc.r, bgc.g, bgc.b);
+          const lum = bgc.r * 0.299 + bgc.g * 0.587 + bgc.b * 0.114;
+          if (spread <= 28 && lum >= 195) {
+            const r = box.getBoundingClientRect();
+            if (r.top <= 56 && r.height <= 64 && r.width <= 260) {
+              mark(box, 'data-agy-star-clear');
+            } else if (r.width >= 180 && r.height >= 44) {
+              if (box.parentElement?.closest('[data-agy-star-darkcard]')) {
+                mark(box, 'data-agy-star-darkcard-sub');
+              } else {
+                mark(box, 'data-agy-star-darkcard');
+              }
+            }
+          }
+        }
+      }
+
+      const findOpaqueBgLum = (node) => {
+        let cur = node;
+        for (let d = 0; cur && cur !== document.body && d < 7; d++, cur = cur.parentElement) {
+          const bg = parseRgba(getComputedStyle(cur).backgroundColor);
+          if (bg && bg.a >= 0.72) {
+            return bg.r * 0.299 + bg.g * 0.587 + bg.b * 0.114;
+          }
+        }
+        return null;
+      };
+
+      const inkNodes = root.querySelectorAll('h1, h2, h3, h4, h5, h6, p, li, blockquote, span, a, label, button, div, time, strong, em, svg');
+      for (const el of inkNodes) {
+        if (el.hasAttribute('data-agy-star-ink')) continue;
+        if (el.closest('[data-agy-star-ui], .xterm, .integrated-terminal, .monaco-editor, .cm-editor')) continue;
+        const cs = getComputedStyle(el);
+        // Skip colored primary submit buttons (e.g., blue Send/Submit button)
+        const bgc = parseRgba(cs.backgroundColor);
+        if (bgc && bgc.a >= 0.55) {
+          const bgSpread = Math.max(bgc.r, bgc.g, bgc.b) - Math.min(bgc.r, bgc.g, bgc.b);
+          if (bgSpread > 40) continue;
+        }
+
+        // Handle gradient shimmer status text (e.g. live focus progress line using background-clip: text!)
+        const isClippedText = cs.webkitBackgroundClip === 'text' || cs.backgroundClip === 'text';
+        if (autoInkMode === 'to-light' && isClippedText) {
+          saved.push([el, 'data-agy-star-ink', null]);
+          el.setAttribute('data-agy-star-ink', 'primary');
+          continue;
+        }
+
+        const cc = parseRgba(cs.color);
+        if (!cc) continue;
+        const spread = Math.max(cc.r, cc.g, cc.b) - Math.min(cc.r, cc.g, cc.b);
+        if (spread > 38) continue; // Preserve chromatic text (+108 green, -18 red, blue links, etc.)
+        const lum = cc.r * 0.299 + cc.g * 0.587 + cc.b * 0.114;
+
+        if (autoInkMode === 'to-light' && lum < 165) {
+          // Hard guard: NEVER turn text white if it still sits on an un-darkened bright white card!
+          const effBgLum = findOpaqueBgLum(el);
+          if (effBgLum !== null && effBgLum > 180) continue;
+          const kind = lum < 92 ? 'primary' : 'muted';
+          saved.push([el, 'data-agy-star-ink', null]);
+          el.setAttribute('data-agy-star-ink', kind);
+        } else if (autoInkMode === 'to-dark' && lum > 155) {
+          const effBgLum = findOpaqueBgLum(el);
+          if (effBgLum !== null && effBgLum < 80) continue;
+          const kind = lum > 205 ? 'primary' : 'muted';
+          saved.push([el, 'data-agy-star-ink', null]);
+          el.setAttribute('data-agy-star-ink', kind);
+        }
+      }
+    }
+  }
+
+  function scheduleScan() {
+    clearTimeout(scanTimer);
+    scanTimer = setTimeout(() => {
+      scan();
+      applySlogan();
+    }, 160);
+  }
+
+  function applyWallpaperVisual() {
+    if (!root) return;
+    ensureStyle();
+    const wp = getActiveWallpaper();
+
+    if (!wp) {
+      document.documentElement.classList.remove('agy-star-on');
+      document.documentElement.removeAttribute('data-agy-star-mode');
+      document.documentElement.removeAttribute('data-agy-star-auto-ink');
+      if (layer) layer.style.display = 'none';
+      restoreAllTracked();
+      lastThemeDark = null;
+      renderSwitcherUI();
+      return;
+    }
+
+    if (!layer || !layer.isConnected) {
+      layer = document.createElement('div');
+      layer.id = 'agy-star-wallpaper-v4';
+      layer.setAttribute('aria-hidden', 'true');
+      layer.setAttribute('data-agy-star-ui', '1');
+      Object.assign(layer.style, {
+        position: 'fixed',
+        inset: '0',
+        width: '100vw',
+        height: '100vh',
+        zIndex: '0',
+        pointerEvents: 'none',
+        backgroundRepeat: 'no-repeat',
+        backgroundPosition: 'right center',
+        backgroundSize: 'cover',
+        transition: 'opacity 0.25s ease, background-image 0.25s ease'
+      });
+      document.body.prepend(layer);
+    }
+
+    const isDark = detectAppDark();
+    lastThemeDark = isDark;
+    document.documentElement.classList.add('agy-star-on');
+    document.documentElement.setAttribute('data-agy-star-mode', prefs.outputMode);
+    applyPalette(isDark, wp.tone);
+
+    layer.style.display = 'block';
+    layer.style.opacity = String((prefs.opacity / 100).toFixed(2));
+    layer.style.backgroundImage = `url("${wp.dataUri}")`;
+
+    scan();
+    renderSwitcherUI();
+  }
+
+  function cycleWallpaper() {
+    const order = [...WALLPAPERS.map((w) => w.id), 'off'];
+    const curId = prefs.wallpaperId === 'auto' ? (getActiveWallpaper()?.id || order[0]) : prefs.wallpaperId;
+    const idx = order.indexOf(curId);
+    prefs.wallpaperId = order[(idx + 1) % order.length];
+    savePrefs(prefs);
+    applyWallpaperVisual();
+  }
+
+  function renderSwitcherUI() {
+    if (!uiWrap) return;
+    const wp = getActiveWallpaper();
+    const curId = wp ? wp.id : 'off';
+    const labelBtn = uiWrap.querySelector('[data-role="cycle"]');
+    if (labelBtn) {
+      labelBtn.textContent = wp ? `✦ ${wp.short}` : '✦ 原版';
+      labelBtn.title = '点击切换下一张壁纸（快捷键 Cmd+Shift+B）';
+    }
+    for (const btn of uiWrap.querySelectorAll('[data-wp]')) {
+      btn.classList.toggle('active', btn.getAttribute('data-wp') === curId);
+    }
+    for (const btn of uiWrap.querySelectorAll('[data-mode]')) {
+      btn.classList.toggle('active', btn.getAttribute('data-mode') === prefs.outputMode);
+    }
+    const opVal = uiWrap.querySelector('[data-role="op-val"]');
+    const opSlider = uiWrap.querySelector('[data-role="op-slider"]');
+    if (opVal) opVal.textContent = `${prefs.opacity}%`;
+    if (opSlider && Number(opSlider.value) !== prefs.opacity) opSlider.value = String(prefs.opacity);
+
+    const glVal = uiWrap.querySelector('[data-role="gl-val"]');
+    const glSlider = uiWrap.querySelector('[data-role="gl-slider"]');
+    if (glVal) glVal.textContent = `${prefs.glassScale}%`;
+    if (glSlider && Number(glSlider.value) !== prefs.glassScale) glSlider.value = String(prefs.glassScale);
+    for (const btn of uiWrap.querySelectorAll('[data-slogan]')) {
+      const mode = btn.getAttribute('data-slogan');
+      const isActive =
+        (mode === 'auto' && prefs.sloganMode === 'auto' && previewTierIdx < 0) ||
+        (mode === 'photo' && prefs.sloganMode === 'photo') ||
+        (mode === 'preview' && previewTierIdx >= 0);
+      btn.classList.toggle('active', isActive);
+    }
+    const prevBtn = uiWrap.querySelector('[data-slogan="preview"]');
+    if (prevBtn) {
+      prevBtn.textContent = previewTierIdx >= 0 ? `预览:${QUOTA_SLOGANS[previewTierIdx].label}` : '预览5档';
+    }
+  }
+
+  function getReactFiberNode(el) {
+    if (!el || typeof el !== 'object') return null;
+    for (const k of Object.keys(el)) {
+      if (k.startsWith('__reactFiber$') || k.startsWith('__reactInternalInstance$')) return el[k];
+    }
+    return null;
+  }
+
+  function parseQuotaFraction(q) {
+    if (!q || typeof q !== 'object') return null;
+    if (typeof q.remainingFraction === 'number' && Number.isFinite(q.remainingFraction)) {
+      return Math.max(0, Math.min(100, Math.round(q.remainingFraction * 100)));
+    }
+    if (q.resetTime) {
+      const ts = typeof q.resetTime === 'string' ? Date.parse(q.resetTime) : Number(q.resetTime?.seconds || 0) * 1000;
+      if (Number.isFinite(ts) && ts > Date.now() + 5000) return 0;
+    }
+    return 100;
+  }
+
+  function readLiveModelQuota() {
+    try {
+      const trigger = document.querySelector('[data-testid="model-selector-trigger"]');
+      const activeRawName = (trigger?.textContent || '').replace(/\b(Low|Medium|High|Extra High|Extra|Max|Minimal)\b/gi, '').trim().toLowerCase();
+      const entries = [];
+      const visitedFibers = new Set();
+      const visitedObjs = new Set();
+
+      const inspectArray = (arr) => {
+        if (!Array.isArray(arr) || arr.length === 0 || arr.length > 60 || visitedObjs.has(arr)) return;
+        visitedObjs.add(arr);
+        for (const item of arr) {
+          if (!item || typeof item !== 'object') continue;
+          const q = item.quotaInfo || item.quota || item.modelConfig?.quotaInfo;
+          if (q && typeof q === 'object' && ('remainingFraction' in q || 'resetTime' in q)) {
+            const pct = parseQuotaFraction(q);
+            if (pct !== null) {
+              const label = String(item.label || item.displayName || item.name || item.modelOrAlias?.model || '').trim();
+              entries.push({ label, pct });
+            }
+          }
+        }
+      };
+
+      const inspectObj = (obj, depth) => {
+        if (!obj || typeof obj !== 'object' || depth > 2 || visitedObjs.has(obj)) return;
+        if (Array.isArray(obj)) { inspectArray(obj); return; }
+        visitedObjs.add(obj);
+        if (obj.quotaInfo && typeof obj.quotaInfo === 'object') {
+          const pct = parseQuotaFraction(obj.quotaInfo);
+          if (pct !== null) entries.push({ label: String(obj.label || obj.displayName || '').trim(), pct });
+        }
+        for (const k of ['modelOptions', 'clientModelConfigs', 'modelConfigs', 'configs', 'models', 'cascadeModelConfigData', 'value', 'selectedModel', 'data']) {
+          if (k in obj && obj[k]) inspectObj(obj[k], depth + 1);
+        }
+      };
+
+      // 1. Walk up from model selector trigger first (fastest & most direct)
+      const startEl = trigger || root;
+      let cur = getReactFiberNode(startEl);
+      for (let step = 0; cur && step < 450; step += 1, cur = cur.return) {
+        if (visitedFibers.has(cur)) break;
+        visitedFibers.add(cur);
+        if (cur.memoizedProps) inspectObj(cur.memoizedProps, 0);
+        let st = cur.memoizedState;
+        for (let hs = 0; st && hs < 24; hs += 1, st = st.next) {
+          if (st.memoizedState) inspectObj(st.memoizedState, 0);
+        }
+        if (entries.length >= 2) break;
+      }
+
+      // 2. Fallback shallow BFS from #root fiber if trigger didn't have quota in ancestors
+      if (entries.length === 0 && root) {
+        const q = [];
+        const rf = getReactFiberNode(root) || getReactFiberNode(root.firstElementChild);
+        if (rf) q.push(rf);
+        let scanned = 0;
+        while (q.length > 0 && scanned < 650 && entries.length === 0) {
+          const f = q.shift();
+          if (!f || visitedFibers.has(f)) continue;
+          visitedFibers.add(f);
+          scanned += 1;
+          if (f.memoizedProps) inspectObj(f.memoizedProps, 0);
+          let st = f.memoizedState;
+          for (let hs = 0; st && hs < 16; hs += 1, st = st.next) {
+            if (st.memoizedState) inspectObj(st.memoizedState, 0);
+          }
+          if (f.child) q.push(f.child);
+          if (f.sibling) q.push(f.sibling);
+        }
+      }
+
+      if (entries.length === 0) return null;
+      if (activeRawName) {
+        const matched = entries.filter((e) => e.label && (e.label.toLowerCase().includes(activeRawName) || activeRawName.includes(e.label.toLowerCase())));
+        if (matched.length > 0) {
+          const minPct = Math.min(...matched.map((m) => m.pct));
+          return { pct: minPct, model: matched[0].label };
+        }
+      }
+      return { pct: entries[0].pct, model: entries[0].label || '当前模型' };
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function pickQuotaSlogan(pct) {
+    if (pct === null || pct === undefined) return QUOTA_SLOGANS[0];
+    for (const tier of QUOTA_SLOGANS) {
+      if (pct >= tier.min) return tier;
+    }
+    return QUOTA_SLOGANS[QUOTA_SLOGANS.length - 1];
+  }
+
+  function applySlogan() {
+    if (!root) return;
+    let targetText;
+    let tooltipText;
+    if (previewTierIdx >= 0) {
+      const tier = QUOTA_SLOGANS[previewTierIdx];
+      targetText = tier.text;
+      tooltipText = `预览模式（${tier.label}）· 点击恢复随额自动或切拍照标语`;
+    } else if (prefs.sloganMode === 'photo') {
+      targetText = SLOGAN_PHOTO;
+      tooltipText = '拍照大片模式 · 点击切回随额自动标语';
+    } else {
+      const q = readLiveModelQuota();
+      const tier = pickQuotaSlogan(q ? q.pct : null);
+      targetText = tier.text;
+      tooltipText = q
+        ? `${q.model} 剩余额度：${q.pct}% · 点击切拍照标语`
+        : '随额自动模式 · 点击切拍照标语';
+    }
+
+    for (const el of root.querySelectorAll('[data-agy-slogan-host="1"], h1, h2, h3, p, div, span')) {
+      if (el.closest('[data-agy-star-ui]')) continue;
+      const isTagged = el.getAttribute('data-agy-slogan-host') === '1';
+      if (!isTagged && el.children.length > 0) continue;
+      const t = (el.textContent || '').trim();
+      if (isTagged || ALL_SLOGAN_TEXTS.has(t) || UPSTREAM_GREETING_RE.test(t)) {
+        if (!isTagged) {
+          el.setAttribute('data-agy-slogan-host', '1');
+          el.setAttribute('data-agy-hans-ui', '1');
+        }
+        if (t !== targetText) el.textContent = targetText;
+        el.title = tooltipText;
+        if (!el.hasAttribute('data-agy-slogan-bound')) {
+          el.setAttribute('data-agy-slogan-bound', '1');
+          el.style.cursor = 'pointer';
+          el.addEventListener('click', (e) => {
+            e.stopPropagation();
+            previewTierIdx = -1;
+            prefs.sloganMode = prefs.sloganMode === 'photo' ? 'auto' : 'photo';
+            savePrefs(prefs);
+            applySlogan();
+            renderSwitcherUI();
+          });
+        }
+      }
+    }
+  }
+
+  function buildSwitcherUI() {
+    if (uiWrap && uiWrap.isConnected) return;
+    uiWrap = document.createElement('div');
+    uiWrap.id = 'agy-star-switcher-wrap';
+    uiWrap.setAttribute('data-agy-star-ui', '1');
+    uiWrap.setAttribute('data-agy-hans-ui', '1');
+
+    const wpButtons = WALLPAPERS.map(
+      (w) => `<button type="button" class="agy-sp-btn" data-wp="${w.id}">${w.label}</button>`
+    ).join('') + `<button type="button" class="agy-sp-btn" data-wp="off" style="grid-column:1 / -1;">关闭壁纸</button>`;
+
+    uiWrap.innerHTML = `
+      <div id="agy-star-switcher-panel">
+        <div class="agy-sp-title">✦ 星语壁纸 & 磨砂调节</div>
+        <div class="agy-sp-grid">${wpButtons}</div>
+        <div class="agy-sp-row">
+          <div class="agy-sp-row-head"><span>界面衬底模式</span></div>
+          <div class="agy-sp-grid">
+            <button type="button" class="agy-sp-btn" data-mode="glass">磨砂轻泡</button>
+            <button type="button" class="agy-sp-btn" data-mode="transparent">全透无底</button>
+          </div>
+        </div>
+        <div class="agy-sp-row">
+          <div class="agy-sp-row-head"><span>玻璃浓度倍率</span><span data-role="gl-val">${prefs.glassScale}%</span></div>
+          <input type="range" class="agy-sp-slider" data-role="gl-slider" min="40" max="200" step="5" value="${prefs.glassScale}" />
+        </div>
+        <div class="agy-sp-row">
+          <div class="agy-sp-row-head"><span>壁纸透明度</span><span data-role="op-val">${prefs.opacity}%</span></div>
+          <input type="range" class="agy-sp-slider" data-role="op-slider" min="15" max="100" step="1" value="${prefs.opacity}" />
+        </div>
+        <div class="agy-sp-row">
+          <div class="agy-sp-row-head"><span>动态星尘壁纸</span></div>
+          <div class="agy-sp-grid" style="grid-template-columns:1fr 1fr 1fr;">
+            <button type="button" class="agy-sp-btn" data-motion="soft">柔和</button>
+            <button type="button" class="agy-sp-btn" data-motion="vivid">璀璨</button>
+            <button type="button" class="agy-sp-btn" data-motion="off">关闭</button>
+          </div>
+        </div>
+        <div class="agy-sp-row">
+          <div class="agy-sp-row-head"><span>Q 版星猫娘挂件</span></div>
+          <div class="agy-sp-grid">
+            <button type="button" class="agy-sp-btn" data-pet="show">显示猫娘</button>
+            <button type="button" class="agy-sp-btn" data-pet="hide">暂时隐藏</button>
+          </div>
+        </div>
+        <div class="agy-sp-row">
+          <div class="agy-sp-row-head"><span>首页标语（实时随额度变化）</span></div>
+          <div class="agy-sp-grid" style="grid-template-columns:1fr 1fr 1fr;">
+            <button type="button" class="agy-sp-btn" data-slogan="auto">随额自动</button>
+            <button type="button" class="agy-sp-btn" data-slogan="photo">星穹无界</button>
+            <button type="button" class="agy-sp-btn" data-slogan="preview">预览5档</button>
+          </div>
+        </div>
+        <div class="agy-sp-hint">⌘⇧B 切壁纸 · ⌘⇧M 开关猫娘 · 右键猫娘换款</div>
+      </div>
+      <div id="agy-star-switcher-pill">
+        <button type="button" data-role="cycle">✦ 壁纸</button>
+        <button type="button" data-role="toggle" title="展开壁纸与玻璃调节">▾</button>
+      </div>
+    `;
+
+    uiWrap.querySelector('[data-role="cycle"]').addEventListener('click', (e) => {
+      e.stopPropagation();
+      cycleWallpaper();
+    });
+    uiWrap.querySelector('[data-role="toggle"]').addEventListener('click', (e) => {
+      e.stopPropagation();
+      panelOpen = !panelOpen;
+      uiWrap.classList.toggle('open', panelOpen);
+    });
+    for (const btn of uiWrap.querySelectorAll('[data-wp]')) {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        prefs.wallpaperId = btn.getAttribute('data-wp');
+        savePrefs(prefs);
+        applyWallpaperVisual();
+      });
+    }
+    for (const btn of uiWrap.querySelectorAll('[data-mode]')) {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        prefs.outputMode = btn.getAttribute('data-mode');
+        savePrefs(prefs);
+        applyWallpaperVisual();
+      });
+    }
+    uiWrap.querySelector('[data-role="op-slider"]').addEventListener('input', (e) => {
+      prefs.opacity = Number(e.target.value);
+      savePrefs(prefs);
+      applyWallpaperVisual();
+    });
+    uiWrap.querySelector('[data-role="gl-slider"]').addEventListener('input', (e) => {
+      prefs.glassScale = Number(e.target.value);
+      savePrefs(prefs);
+      applyPalette(detectAppDark(), getActiveWallpaper()?.tone);
+      renderSwitcherUI();
+    });
+    const syncPetButtons = (visible) => {
+      for (const btn of uiWrap.querySelectorAll('[data-pet]')) {
+        btn.classList.toggle('active', (btn.getAttribute('data-pet') === 'show') === Boolean(visible));
+      }
+    };
+    for (const btn of uiWrap.querySelectorAll('[data-pet]')) {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const act = btn.getAttribute('data-pet');
+        window.dispatchEvent(new CustomEvent('agy-star-pet-command', { detail: { action: act } }));
+        syncPetButtons(act === 'show');
+      });
+    }
+    for (const btn of uiWrap.querySelectorAll('[data-slogan]')) {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const mode = btn.getAttribute('data-slogan');
+        if (mode === 'preview') {
+          previewTierIdx = (previewTierIdx + 1) % QUOTA_SLOGANS.length;
+        } else {
+          previewTierIdx = -1;
+          prefs.sloganMode = mode === 'photo' ? 'photo' : 'auto';
+          savePrefs(prefs);
+        }
+        applySlogan();
+        renderSwitcherUI();
+      });
+    }
+    window.addEventListener('agy-star-pet-state', (e) => {
+      syncPetButtons(e?.detail?.visible);
+    });
+    window.dispatchEvent(new CustomEvent('agy-star-pet-command', { detail: { action: 'query' } }));
+    const syncMotionButtons = (mode) => {
+      for (const btn of uiWrap.querySelectorAll('[data-motion]')) {
+        btn.classList.toggle('active', btn.getAttribute('data-motion') === mode);
+      }
+    };
+    for (const btn of uiWrap.querySelectorAll('[data-motion]')) {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const mode = btn.getAttribute('data-motion');
+        window.dispatchEvent(new CustomEvent('agy-star-motion-command', { detail: { action: 'set-mode', mode } }));
+        syncMotionButtons(mode);
+      });
+    }
+    window.addEventListener('agy-star-motion-state', (e) => {
+      syncMotionButtons(e?.detail?.mode || 'soft');
+    });
+    window.dispatchEvent(new CustomEvent('agy-star-motion-command', { detail: { action: 'query' } }));
+    document.addEventListener('click', (e) => {
+      if (panelOpen && uiWrap && !uiWrap.contains(e.target)) {
+        panelOpen = false;
+        uiWrap.classList.remove('open');
+      }
+    });
+
+    document.body.appendChild(uiWrap);
+    renderSwitcherUI();
+  }
+
+  function onKeydown(e) {
+    if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === 'b') {
+      e.preventDefault();
+      cycleWallpaper();
+    }
+  }
+
+  function destroy() {
+    active = false;
+    clearTimeout(scanTimer);
+    clearInterval(quotaPollTimer);
+    observer?.disconnect();
+    window.removeEventListener('keydown', onKeydown);
+    layer?.remove();
+    styleEl?.remove();
+    uiWrap?.remove();
+    document.documentElement.classList.remove('agy-star-on');
+    document.documentElement.removeAttribute('data-agy-star-mode');
+    document.documentElement.removeAttribute('data-agy-star-mismatch');
+    document.documentElement.removeAttribute('data-agy-star-auto-ink');
+    restoreAllTracked();
+    delete window[STATE_KEY];
+  }
+
+  function boot() {
+    root = document.querySelector('#root') || document.querySelector('#app');
+    if (!root) {
+      setTimeout(boot, 350);
+      return;
+    }
+    ensureStyle();
+    buildSwitcherUI();
+    applyWallpaperVisual();
+
+    observer = new MutationObserver((mutations) => {
+      if (!active || !getActiveWallpaper()) return;
+      for (const m of mutations) {
+        if (m.target?.closest?.('[data-agy-star-ui]')) continue;
+        scheduleScan();
+        break;
+      }
+    });
+    observer.observe(root, { childList: true, subtree: true });
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ['class', 'data-theme', 'style'] });
+    window.addEventListener('keydown', onKeydown);
+    setTimeout(applySlogan, 600);
+    quotaPollTimer = setInterval(applySlogan, 8000);
+  }
+
+  window[STATE_KEY] = { installed: true, doc: document, destroy, cycle: cycleWallpaper };
+
+  if (document.readyState === 'loading') {
+    window.addEventListener('DOMContentLoaded', boot, { once: true });
+  } else {
+    boot();
+  }
+})(/*__AGY_STAR_WALLPAPERS__*/);
