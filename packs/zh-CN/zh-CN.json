@@ -676,7 +676,16 @@
     "Skip": "跳过",
     "Submit (↵)": "提交 (↵)",
     "Submit (↩)": "提交 (↩)",
-    "Window": "窗口"
+    "Window": "窗口",
+    "Close Tab": "关闭标签页",
+    "Close Other Tabs": "关闭其他标签页",
+    "Close Tabs to the Left": "关闭左侧标签页",
+    "Close Tabs to the Right": "关闭右侧标签页",
+    "Close All Tabs": "关闭所有标签页",
+    "Close Saved Tabs": "关闭已保存标签页",
+    "Pin Tab": "固定标签页",
+    "Unpin Tab": "取消固定标签页",
+    "Duplicate Tab": "复制标签页"
   },
   "greetings": [
     "星光就绪，今天想构建些什么？",
