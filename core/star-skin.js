@@ -5,9 +5,9 @@
   if (!Array.isArray(WALLPAPERS) || WALLPAPERS.length === 0) return;
   if (location.protocol === 'plugin:') return;
 
-  const STATE_KEY = '__agyStarSkinRuntimeV14_6';
+  const STATE_KEY = '__agyStarSkinRuntimeV14_9';
   const PREF_KEY = 'agyStarSkinPrefsV4';
-  for (const oldKey of ['__agyStarSkinRuntimeV1', '__agyStarSkinRuntimeV2', '__agyStarSkinRuntimeV3', '__agyStarSkinRuntimeV4', '__agyStarSkinRuntimeV5', '__agyStarSkinRuntimeV6', '__agyStarSkinRuntimeV7', '__agyStarSkinRuntimeV8', '__agyStarSkinRuntimeV9', '__agyStarSkinRuntimeV10', '__agyStarSkinRuntimeV11', '__agyStarSkinRuntimeV12', '__agyStarSkinRuntimeV13', '__agyStarSkinRuntimeV14', '__agyStarSkinRuntimeV14_1', '__agyStarSkinRuntimeV14_2', '__agyStarSkinRuntimeV14_3', '__agyStarSkinRuntimeV14_4', '__agyStarSkinRuntimeV14_5']) {
+  for (const oldKey of ['__agyStarSkinRuntimeV1', '__agyStarSkinRuntimeV2', '__agyStarSkinRuntimeV3', '__agyStarSkinRuntimeV4', '__agyStarSkinRuntimeV5', '__agyStarSkinRuntimeV6', '__agyStarSkinRuntimeV7', '__agyStarSkinRuntimeV8', '__agyStarSkinRuntimeV9', '__agyStarSkinRuntimeV10', '__agyStarSkinRuntimeV11', '__agyStarSkinRuntimeV12', '__agyStarSkinRuntimeV13', '__agyStarSkinRuntimeV14', '__agyStarSkinRuntimeV14_1', '__agyStarSkinRuntimeV14_2', '__agyStarSkinRuntimeV14_3', '__agyStarSkinRuntimeV14_4', '__agyStarSkinRuntimeV14_5', '__agyStarSkinRuntimeV14_6', '__agyStarSkinRuntimeV14_7', '__agyStarSkinRuntimeV14_8']) {
     try { window[oldKey]?.destroy?.(); } catch (_) {}
   }
   if (window[STATE_KEY]?.installed && window[STATE_KEY]?.doc === document) return;
@@ -218,12 +218,23 @@
         -webkit-backdrop-filter: blur(18px) saturate(130%) !important;
         border-color: var(--agy-star-border) !important;
       }
-      html.agy-star-on [data-agy-star-sidebar] :is(div, section, ul, ol, header, footer, button, a):not([aria-selected="true"]):not([aria-current="true"]):not([data-state="active"]) {
+      html.agy-star-on [data-agy-star-sidebar] *:not([aria-selected="true"]):not([aria-current="true"]):not([data-state="active"]):not([data-agy-star-sb-actions]),
+      html.agy-star-on [data-agy-star-sidebar] *::before,
+      html.agy-star-on [data-agy-star-sidebar] *::after {
         background-color: transparent !important;
         background-image: none !important;
         backdrop-filter: none !important;
+        -webkit-backdrop-filter: none !important;
         box-shadow: none !important;
         border-color: transparent !important;
+      }
+      /* Sidebar conversation hover action strip (archive / pin / more): smooth feathered starlight backing so icons NEVER overlap long titles! */
+      html.agy-star-on [data-agy-star-sidebar] [data-agy-star-sb-actions="1"] {
+        background-color: transparent !important;
+        background-image: linear-gradient(90deg, transparent 0%, var(--agy-star-sidebar-action-bg) 22px, var(--agy-star-sidebar-action-bg) 100%) !important;
+        padding-left: 18px !important;
+        padding-right: 4px !important;
+        border-radius: 0 8px 8px 0 !important;
       }
       html.agy-star-on [data-agy-star-sidebar] :is(button, a):hover {
         background-color: var(--agy-star-hover-bg) !important;
@@ -647,6 +658,7 @@
     if (visualDark) {
       html.style.setProperty('--agy-star-base', '#0c0a18');
       html.style.setProperty('--agy-star-sidebar-bg', `rgba(14, 11, 26, ${sc(0.32)})`);
+      html.style.setProperty('--agy-star-sidebar-action-bg', 'rgba(22, 16, 42, 0.96)');
       html.style.setProperty('--agy-star-header-bg', `rgba(14, 11, 26, ${sc(0.24)})`);
       html.style.setProperty('--agy-star-hover-bg', 'rgba(186, 160, 255, 0.15)');
       html.style.setProperty('--agy-star-selected-bg', 'rgba(154, 122, 242, 0.26)');
@@ -665,6 +677,7 @@
     } else {
       html.style.setProperty('--agy-star-base', '#f6f2ff');
       html.style.setProperty('--agy-star-sidebar-bg', `rgba(248, 244, 255, ${sc(0.26)})`);
+      html.style.setProperty('--agy-star-sidebar-action-bg', 'rgba(244, 238, 255, 0.96)');
       html.style.setProperty('--agy-star-header-bg', `rgba(248, 244, 255, ${sc(0.20)})`);
       html.style.setProperty('--agy-star-hover-bg', 'rgba(148, 118, 230, 0.12)');
       html.style.setProperty('--agy-star-selected-bg', 'rgba(148, 114, 236, 0.18)');
@@ -681,6 +694,34 @@
       html.style.setProperty('--agy-star-diff-del', 'rgba(239, 68, 68, 0.12)');
       html.style.setProperty('--agy-star-shadow', 'rgba(98, 72, 168, 0.08)');
     }
+  }
+
+  function tagSidebarActionOverlays(scopeEl) {
+    const sb = scopeEl?.closest?.('[data-agy-star-sidebar]') || document.querySelector('[data-agy-star-sidebar]');
+    if (!sb) return;
+    const targetScope = scopeEl && sb.contains(scopeEl) ? scopeEl : sb;
+    for (const el of targetScope.querySelectorAll('div, span')) {
+      if (el.hasAttribute('data-agy-star-sb-actions')) continue;
+      if (el.closest(PROTECT_SEL)) continue;
+      const cs = getComputedStyle(el);
+      if (cs.position !== 'absolute') continue;
+      if (!el.querySelector('button')) continue;
+      const r = el.getBoundingClientRect();
+      if (r.top <= 68 || r.width < 36 || r.width > 190 || r.height < 16 || r.height > 54) continue;
+      if (el.parentElement?.closest('[data-agy-star-sb-actions]')) continue;
+      saved.push([el, 'data-agy-star-sb-actions', null]);
+      el.setAttribute('data-agy-star-sb-actions', '1');
+    }
+  }
+
+  function onSidebarPointerOver(e) {
+    if (!active || !getActiveWallpaper()) return;
+    const sb = e.target?.closest?.('[data-agy-star-sidebar]');
+    if (!sb) return;
+    const row = e.target.closest('li, a, [role="listitem"], [role="option"], [role="button"]') || sb;
+    tagSidebarActionOverlays(row);
+    // Catch React async hover-mounted action strips on the next animation frame
+    requestAnimationFrame(() => tagSidebarActionOverlays(row));
   }
 
   function scan() {
@@ -712,6 +753,7 @@
         }
       }
     }
+    tagSidebarActionOverlays();
 
     // 0b. Clear any opaque wrapper shells immediately around .surface-composer so input box is truly translucent!
     for (const comp of root.querySelectorAll('.surface-composer')) {
@@ -1436,6 +1478,7 @@
     clearInterval(quotaPollTimer);
     observer?.disconnect();
     window.removeEventListener('keydown', onKeydown);
+    document.removeEventListener('pointerover', onSidebarPointerOver, true);
     layer?.remove();
     styleEl?.remove();
     uiWrap?.remove();
@@ -1470,6 +1513,7 @@
     observer.observe(document.body || root, { childList: true, subtree: true });
     observer.observe(document.documentElement, { attributes: true, attributeFilter: ['class', 'data-theme', 'style'] });
     window.addEventListener('keydown', onKeydown);
+    document.addEventListener('pointerover', onSidebarPointerOver, true);
     setTimeout(applySlogan, 600);
     quotaPollTimer = setInterval(applySlogan, 8000);
   }
