@@ -24,6 +24,9 @@ function parseArgs(argv) {
     port: Number(process.env.AGY_STARLIGHT_PORT || 9229),
     app: process.env.AGY_STARLIGHT_APP || '',
     attachOnly: false,
+    fresh: false,
+    readyFile: '',
+    logFile: '',
     quiet: false,
     extraArgs: []
   };
@@ -40,6 +43,12 @@ function parseArgs(argv) {
       opts.app = argv[++i];
     } else if (a === '--attach-only') {
       opts.attachOnly = true;
+    } else if (a === '--fresh') {
+      opts.fresh = true;
+    } else if (a === '--ready-file' && argv[i + 1]) {
+      opts.readyFile = path.resolve(argv[++i]);
+    } else if (a === '--log-file' && argv[i + 1]) {
+      opts.logFile = path.resolve(argv[++i]);
     } else if (a === '--quiet') {
       opts.quiet = true;
     } else if (a === '-h' || a === '--help') {
@@ -50,11 +59,16 @@ Options:
   --port <num>     Local CDP debugging port (default: 9229)
   --app <path>     Custom path to Antigravity executable
   --attach-only    Do not launch Antigravity; attach to an already running CDP port
+  --fresh          Launch in a new debugging session and reject an occupied CDP port
+  --ready-file     Write this file after the first successful injection
+  --log-file       Append launcher diagnostics to this file
   --quiet          Reduce status log output
   -h, --help       Show this help message`);
       process.exit(0);
     }
   }
+  if (!Number.isInteger(opts.port) || opts.port < 1 || opts.port > 65535) throw new Error('Invalid CDP port');
+  if (opts.attachOnly && opts.fresh) throw new Error('--attach-only and --fresh cannot be combined');
   return opts;
 }
 
@@ -125,6 +139,9 @@ function httpGetJson(url, timeoutMs = 1500) {
 class LocalCdpSocket {
   constructor(wsUrl) {
     this.wsUrl = new URL(wsUrl);
+    if (this.wsUrl.protocol !== 'ws:' || !['127.0.0.1', 'localhost', '[::1]'].includes(this.wsUrl.hostname)) {
+      throw new Error('CDP WebSocket must use loopback');
+    }
     this.socket = null;
     this.buf = Buffer.alloc(0);
     this.nextId = 1;
@@ -134,7 +151,7 @@ class LocalCdpSocket {
 
   connect(timeoutMs = 3000) {
     return new Promise((resolve, reject) => {
-      const host = this.wsUrl.hostname || '127.0.0.1';
+      const host = this.wsUrl.hostname === '[::1]' ? '::1' : this.wsUrl.hostname;
       const port = Number(this.wsUrl.port || 80);
       const reqPath = `${this.wsUrl.pathname}${this.wsUrl.search}`;
       const key = crypto.randomBytes(16).toString('base64');
@@ -175,7 +192,7 @@ class LocalCdpSocket {
       sock.on('connect', () => {
         const req = [
           `GET ${reqPath} HTTP/1.1`,
-          `Host: ${host}:${port}`,
+        `Host: ${this.wsUrl.host}`,
           'Upgrade: websocket',
           'Connection: Upgrade',
           `Sec-WebSocket-Key: ${key}`,
@@ -309,12 +326,16 @@ class LocalCdpSocket {
 
 function isInjectableTarget(target) {
   if (!target || target.type !== 'page' || !target.webSocketDebuggerUrl) return false;
-  const url = String(target.url || '');
-  if (!url) return false;
-  if (url.startsWith('devtools://') || url.startsWith('chrome-extension://') || url.startsWith('plugin:')) {
+  try {
+    const url = new URL(target.url);
+    if (url.protocol === 'vscode-file:') return url.hostname === 'vscode-app';
+    if (url.protocol === 'file:') return /(?:^|\/)antigravity(?:\.app)?\//i.test(url.pathname);
+    return ['http:', 'https:'].includes(url.protocol) &&
+      ['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname) &&
+      /\bAntigravity\b/i.test(target.title || '');
+  } catch (_) {
     return false;
   }
-  return true;
 }
 
 async function injectTarget(target, bundleSource, fingerprint) {
@@ -326,18 +347,26 @@ async function injectTarget(target, bundleSource, fingerprint) {
 
     const guardedSource = `
 ;(function(){
-  if (window.__agyStarlightBundleFp === ${JSON.stringify(fingerprint)} && document.documentElement.classList.contains('agy-star-on')) return;
-  window.__agyStarlightBundleFp = ${JSON.stringify(fingerprint)};
+  if (window !== window.top) return;
+  if (window.__agyStarlightBundleFp === ${JSON.stringify(fingerprint)}) return;
 ${bundleSource}
+  window.__agyStarlightBundleFp = ${JSON.stringify(fingerprint)};
 })();`;
 
-    await ws.send('Page.addScriptToEvaluateOnNewDocument', { source: guardedSource });
-    await ws.send('Runtime.evaluate', {
-      expression: guardedSource,
-      includeCommandLineAPI: false,
-      silent: true
-    });
-    return true;
+    const { identifier } = await ws.send('Page.addScriptToEvaluateOnNewDocument', { source: guardedSource });
+    try {
+      const result = await ws.send('Runtime.evaluate', {
+        expression: guardedSource,
+        includeCommandLineAPI: false,
+        silent: true
+      });
+      if (result.exceptionDetails) {
+        throw new Error(result.exceptionDetails.exception?.description || result.exceptionDetails.text);
+      }
+    } catch (error) {
+      await ws.send('Page.removeScriptToEvaluateOnNewDocument', { identifier }, 1000).catch(() => {});
+      throw error;
+    }
   } finally {
     ws.close();
   }
@@ -349,12 +378,23 @@ async function sleep(ms) {
 
 async function main() {
   const opts = parseArgs(process.argv.slice(2));
-  const log = (...args) => { if (!opts.quiet) console.log('[starlight]', ...args); };
+  const log = (message) => {
+    if (!opts.quiet) console.log('[starlight]', message);
+    if (opts.logFile) {
+      try { fs.appendFileSync(opts.logFile, `[starlight] ${message}\n`, 'utf8'); } catch (_) {}
+    }
+  };
+  try {
+    await run(opts, log);
+  } catch (error) {
+    log(`Error: ${error.message}`);
+    throw error;
+  }
+}
 
+async function run(opts, log) {
   if (!fs.existsSync(opts.bundle)) {
-    console.error(`[starlight] Bundle not found: ${opts.bundle}`);
-    console.error('[starlight] Please run: node scripts/build-bundle.mjs');
-    process.exit(1);
+    throw new Error(`Bundle not found: ${opts.bundle}. Run node scripts/build-bundle.mjs.`);
   }
 
   const bundleSource = fs.readFileSync(opts.bundle, 'utf8');
@@ -367,17 +407,15 @@ async function main() {
     cdpReady = true;
     log(`Detected existing Antigravity CDP session on 127.0.0.1:${opts.port}`);
   } catch (_) {}
+  if (cdpReady && opts.fresh) throw new Error(`CDP port ${opts.port} is already in use`);
 
-  let child = null;
   if (!cdpReady && !opts.attachOnly) {
     const bin = findAntigravityBinary(opts.app);
     if (!bin) {
-      console.error('[starlight] Could not locate Antigravity automatically.');
-      console.error('[starlight] Pass --app "<path-to-Antigravity>" or set AGY_STARLIGHT_APP.');
-      process.exit(1);
+      throw new Error('Could not locate Antigravity. Pass --app or set AGY_STARLIGHT_APP.');
     }
     log(`Launching Antigravity (loopback-only CDP 127.0.0.1:${opts.port}): ${bin}`);
-    child = spawn(
+    const child = spawn(
       bin,
       ['--remote-debugging-address=127.0.0.1', `--remote-debugging-port=${opts.port}`, ...opts.extraArgs],
       {
@@ -385,6 +423,10 @@ async function main() {
         stdio: 'ignore'
       }
     );
+    await new Promise((resolve, reject) => {
+      child.once('spawn', resolve);
+      child.once('error', reject);
+    });
     child.unref();
   }
 
@@ -401,13 +443,13 @@ async function main() {
   }
 
   if (!cdpReady) {
-    console.error(`[starlight] Timed out waiting for CDP on 127.0.0.1:${opts.port}.`);
-    console.error('[starlight] Tip: fully quit existing Antigravity windows first, then relaunch via Antigravity Starlight.');
-    process.exit(1);
+    throw new Error(`Timed out waiting for CDP on 127.0.0.1:${opts.port}. Fully quit Antigravity before launching Starlight.`);
   }
 
   const injectedIds = new Set();
   let consecutiveFailures = 0;
+  let reportedReady = false;
+  let lastInjectionError = '';
 
   async function sweep() {
     let targets;
@@ -429,10 +471,19 @@ async function main() {
       if (!isInjectableTarget(target) || injectedIds.has(target.id)) continue;
       try {
         await injectTarget(target, bundleSource, fingerprint);
-        injectedIds.add(target.id);
-        log(`Injected Starlight Suite (${fingerprint}) -> ${target.title || target.url}`);
-      } catch (_) {
+      } catch (error) {
         // Target might still be booting; retry on next poll
+        if (error.message !== lastInjectionError) {
+          lastInjectionError = error.message;
+          log(`Injection pending: ${lastInjectionError}`);
+        }
+        continue;
+      }
+      injectedIds.add(target.id);
+      log(`Injected Starlight Suite (${fingerprint}) into an Antigravity window`);
+      if (opts.readyFile && !reportedReady) {
+        fs.writeFileSync(opts.readyFile, fingerprint, 'utf8');
+        reportedReady = true;
       }
     }
     return true;
@@ -441,17 +492,15 @@ async function main() {
   await sweep();
   log('Watcher active (zero modifications to official app files). Keeping new windows themed...');
 
-  const timer = setInterval(async () => {
+  while (true) {
+    await sleep(1500);
+    if (!fs.existsSync(opts.bundle)) break;
     const ok = await sweep();
     if (!ok && consecutiveFailures >= 5) {
-      clearInterval(timer);
       log('Antigravity closed. Exiting watcher.');
-      process.exit(0);
+      break;
     }
-  }, 1500);
-
-  process.on('SIGINT', () => { clearInterval(timer); process.exit(0); });
-  process.on('SIGTERM', () => { clearInterval(timer); process.exit(0); });
+  }
 }
 
 main().catch((err) => {
