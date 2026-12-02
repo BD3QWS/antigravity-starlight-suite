@@ -18,21 +18,21 @@ English | [简体中文](./README.md)
 
 ---
 
-## ☄️ `v0.2-rc1` Starburst & Showcase Preview
-
-> **New in `v0.2-rc1`**: **Starburst Mode** + **🎬 Showcase Recording Mode** — continuous meteor cascades, 3D helical intertwining twin/trio meteors, 7-star V-echelon formations, concurrent cinema-grade teardrop comets bursting into 137 antigravity prism stars, and direct **Full Whiteout / Soft Radiance** impact options (session-only: restarts cleanly back to Vivid!).
-
-| ☄️ Cinema-Grade Grand Comet Descent (Showcase Mode) | 🌌 Antigravity Starburst Afterglow |
-| :---: | :---: |
-| ![Starburst Grand Comet Preview](./docs/preview/starburst-comet.webp) | ![Starburst Afterglow Preview](./docs/preview/starburst-afterglow.webp) |
-
-### 🖼️ Daily Signature Combos
+## 🖼️ Preview (Daily Signature Combos)
 
 > **Recommended Daily Combos**: **Twilight Star Sea + Vivid** (dazzling helical twin meteors & optical sky) & **Lavender Star Sea + Soft** (calm sanctuary for all-day focus)
 
 | 🌌 Twilight Star Sea + Vivid | 🌸 Lavender Star Sea + Soft |
 | :---: | :---: |
 | ![Twilight Star Sea + Vivid Preview](./docs/preview/starlight-dark-vivid.webp) | ![Lavender Star Sea + Soft Preview](./docs/preview/starlight-light-soft.webp) |
+
+### ☄️ `v0.2-rc1` Starburst & Showcase Preview
+
+> **New in `v0.2-rc1`**: **Starburst Mode** + **🎬 Showcase Recording Mode** — continuous meteor cascades, 3D helical intertwining twin/trio meteors, 7-star V-echelon formations, concurrent cinema-grade teardrop comets bursting into 137 antigravity prism stars, and direct **Full Whiteout / Soft Radiance** impact options (session-only: restarts cleanly back to Vivid!).
+
+| ☄️ Cinema-Grade Grand Comet Descent (Showcase Mode) | 💥 Supernova Shockwave & Antigravity Starburst |
+| :---: | :---: |
+| ![Starburst Grand Comet Preview](./docs/preview/starburst-comet.webp) | ![Starburst Supernova Shockwave Preview](./docs/preview/starburst-afterglow.webp) |
 
 ---
 
