@@ -1,10 +1,11 @@
 /* Antigravity Star Cat Pet Widget v4 (1:1 DSH manga oval thought bubble with bold line-art + real squish SFX + A3 :3 & HD coding chibi) */
-(function (ASSETS) {
+(function (ASSETS, withZh) {
   'use strict';
   if (typeof window === 'undefined' || typeof document === 'undefined') return;
   if (!ASSETS || typeof ASSETS !== 'object') return;
   if (location.protocol === 'plugin:') return;
 
+  const t = (zh, en) => withZh === false ? en : zh;
   const STATE_KEY = '__agyStarPetRuntimeV5_1';
   const PREF_KEY = 'agyStarPetPrefsV3';
   for (const oldKey of ['__agyStarPetRuntimeV1', '__agyStarPetRuntimeV2', '__agyStarPetRuntimeV3', '__agyStarPetRuntimeV4', '__agyStarPetRuntimeV5', STATE_KEY]) {
@@ -29,28 +30,28 @@
   };
 
   const PET_LINES = [
-    '哦喵喵...',
-    '终于上当了！',
-    '写代码让我意识到时间是可以被浪费的...',
-    '星语猫正在默默盯着你的每一行代码...',
-    '只要不运行测试，Bug 就处于量子叠加态。',
-    '摸摸头，今天代码一次跑通喵 :3',
-    '喝口水吧，屏幕都要被你盯穿了...',
-    '和隔壁鲸鱼娘一起在线监工中...',
-    '捏起来手感不错吧，还想再捏一下？',
-    '你知道吗，宇宙垃圾只增不减，这是内存泄漏。'
+    t("哦喵喵...", "Meow..."),
+    t("终于上当了！", "Got you!"),
+    t("写代码让我意识到时间是可以被浪费的...", "Coding is a very efficient way to lose track of time."),
+    t("星语猫正在默默盯着你的每一行代码...", "I am quietly watching every line of code."),
+    t("只要不运行测试，Bug 就处于量子叠加态。", "Until you run the tests, the bug is in superposition."),
+    t("摸摸头，今天代码一次跑通喵 :3", "One head pat for a clean first run :3"),
+    t("喝口水吧，屏幕都要被你盯穿了...", "Time for a sip of water and a screen break."),
+    t("和隔壁鲸鱼娘一起在线监工中...", "My whale friend and I are keeping an eye on things."),
+    t("捏起来手感不错吧，还想再捏一下？", "That felt squishy. Another squeeze?"),
+    t("你知道吗，宇宙垃圾只增不减，这是内存泄漏。", "Space junk keeps piling up. Sounds like a memory leak.")
   ];
 
   const SAD_LINES = [
-    '别戳啦！呆毛要被戳歪了...',
-    '呜...再戳我就躲起来了哦',
-    '轻一点嘛，头都晕了...'
+    t("别戳啦！呆毛要被戳歪了...", "Hey, mind the hair!"),
+    t("呜...再戳我就躲起来了哦", "One more poke and I am hiding."),
+    t("轻一点嘛，头都晕了...", "Gently, please. I am getting dizzy.")
   ];
 
   const DONE_LINES = [
-    '搞定啦喵 :3',
-    '写好啦，快来看看！',
-    '任务完成，快夸夸我！'
+    t("搞定啦喵 :3", "All done, meow :3"),
+    t("写好啦，快来看看！", "Ready for you to review!"),
+    t("任务完成，快夸夸我！", "Task complete. Did I do well?")
   ];
 
   function loadPrefs() {
@@ -555,7 +556,7 @@
       for (const key of ['idle', 'blink', 'sad']) {
         const img = document.createElement('img');
         img.className = 'agy-bust-frame' + (key === 'idle' ? ' active' : '');
-        img.alt = '星语猫娘';
+        img.alt = t("星语猫娘", "Starlight cat");
         img.draggable = false;
         img.src = ASSETS['bust_' + key];
         spriteBox.appendChild(img);
@@ -563,7 +564,7 @@
       }
     } else {
       codingImg = document.createElement('img');
-      codingImg.alt = '敲代码星语猫娘';
+      codingImg.alt = t("敲代码星语猫娘", "Coding Starlight cat");
       codingImg.draggable = false;
       codingImg.setAttribute('data-mood', 'idle');
       codingImg.src = ASSETS.coding_idle;
@@ -679,48 +680,48 @@
 
     spriteBox = document.createElement('div');
     spriteBox.id = 'agy-star-pet-sprite';
-    spriteBox.title = '捏一捏摸摸头 · 拖动挪位置 · 右键打开设置';
+    spriteBox.title = t("捏一捏摸摸头 · 拖动挪位置 · 右键打开设置", "Click to pet · Drag to move · Right-click for settings");
 
     gearBtn = document.createElement('button');
     gearBtn.id = 'agy-star-pet-gear';
     gearBtn.type = 'button';
     gearBtn.textContent = '⋯';
-    gearBtn.title = '星语猫娘设置';
+    gearBtn.title = t("星语猫娘设置", "Starlight pet settings");
 
     menuEl = document.createElement('div');
     menuEl.id = 'agy-star-pet-menu';
     menuEl.innerHTML = `
-      <div class="agy-pet-m-title">✦ 星语猫娘挂件</div>
-      <div class="agy-pet-m-label">外观款式</div>
+      <div class="agy-pet-m-title">✦ ${t("星语猫娘挂件", "Starlight pet")}</div>
+      <div class="agy-pet-m-label">${t("外观款式", "Appearance")}</div>
       <div class="agy-pet-m-row">
-        <button type="button" class="agy-pet-m-btn" data-pack="bust">冷白大头 :3</button>
-        <button type="button" class="agy-pet-m-btn" data-pack="coding">Q版敲代码</button>
+        <button type="button" class="agy-pet-m-btn" data-pack="bust">${t("冷白大头 :3", "Classic :3")}</button>
+        <button type="button" class="agy-pet-m-btn" data-pack="coding">${t("Q版敲代码", "Coding cat")}</button>
       </div>
-      <div class="agy-pet-m-label">捏捏乐音效</div>
+      <div class="agy-pet-m-label">${t("捏捏乐音效", "Sound effect")}</div>
       <div class="agy-pet-m-row">
-        <button type="button" class="agy-pet-m-btn" data-sfx="bubble">气泡轻弹</button>
-        <button type="button" class="agy-pet-m-btn" data-sfx="wood">木质轻敲</button>
-        <button type="button" class="agy-pet-m-btn" data-sfx="off">静音</button>
+        <button type="button" class="agy-pet-m-btn" data-sfx="bubble">${t("气泡轻弹", "Bubble")}</button>
+        <button type="button" class="agy-pet-m-btn" data-sfx="wood">${t("木质轻敲", "Wood tap")}</button>
+        <button type="button" class="agy-pet-m-btn" data-sfx="off">${t("静音", "Mute")}</button>
       </div>
-      <div class="agy-pet-m-label"><span>音效音量</span><span data-role="vol-val">${prefs.volume}%</span></div>
+      <div class="agy-pet-m-label"><span>${t("音效音量", "Sound volume")}</span><span data-role="vol-val">${prefs.volume}%</span></div>
       <input type="range" class="agy-pet-m-slider" data-role="vol-slider" min="0" max="100" step="5" value="${prefs.volume}" />
-      <div class="agy-pet-m-label">挂件尺寸</div>
+      <div class="agy-pet-m-label">${t("挂件尺寸", "Size")}</div>
       <div class="agy-pet-m-row">
-        <button type="button" class="agy-pet-m-btn" data-size="88">小</button>
-        <button type="button" class="agy-pet-m-btn" data-size="108">中</button>
-        <button type="button" class="agy-pet-m-btn" data-size="132">大</button>
+        <button type="button" class="agy-pet-m-btn" data-size="88">${t("小", "Small")}</button>
+        <button type="button" class="agy-pet-m-btn" data-size="108">${t("中", "Medium")}</button>
+        <button type="button" class="agy-pet-m-btn" data-size="132">${t("大", "Large")}</button>
       </div>
-      <div class="agy-pet-m-label">漫画思考气泡</div>
+      <div class="agy-pet-m-label">${t("漫画思考气泡", "Comic bubbles")}</div>
       <div class="agy-pet-m-row">
-        <button type="button" class="agy-pet-m-btn" data-bub="on">开启</button>
-        <button type="button" class="agy-pet-m-btn" data-bub="off">关闭</button>
+        <button type="button" class="agy-pet-m-btn" data-bub="on">${t("开启", "On")}</button>
+        <button type="button" class="agy-pet-m-btn" data-bub="off">${t("关闭", "Off")}</button>
       </div>
-      <div class="agy-pet-m-label">位置与显示</div>
+      <div class="agy-pet-m-label">${t("位置与显示", "Position and visibility")}</div>
       <div class="agy-pet-m-row">
-        <button type="button" class="agy-pet-m-btn" data-act="dock-right">贴回右侧</button>
-        <button type="button" class="agy-pet-m-btn" data-act="hide">暂时隐藏</button>
+        <button type="button" class="agy-pet-m-btn" data-act="dock-right">${t("贴回右侧", "Dock right")}</button>
+        <button type="button" class="agy-pet-m-btn" data-act="hide">${t("暂时隐藏", "Hide pet")}</button>
       </div>
-      <div class="agy-pet-m-hint">按住有捏捏回弹 · ⌘⇧M 随时呼出/隐藏</div>
+      <div class="agy-pet-m-hint">${t("按住有捏捏回弹 · ⌘⇧M 随时呼出/隐藏", "Hold to squeeze · Ctrl/Cmd+Shift+M toggles the pet")}</div>
     `;
 
     hostEl.appendChild(bubbleEl);
@@ -863,7 +864,7 @@
         prefs.bubbles = btn.getAttribute('data-bub') === 'on';
         savePrefs(prefs);
         syncThemeAndMenu();
-        if (prefs.bubbles) showBubble('漫画气泡打开啦 :3', 2400);
+        if (prefs.bubbles) showBubble(t("漫画气泡打开啦 :3", "Comic bubbles are on :3"), 2400);
       } else if (btn.getAttribute('data-act') === 'dock-right') {
         prefs.dock = 'right';
         prefs.yRatio = 0.42;
@@ -890,7 +891,7 @@
       setMood('proud', 1500);
       triggerAnim('hop');
       playSfx('release');
-      showBubble('哦喵喵...回来啦！', 2400);
+      showBubble(t("哦喵喵...回来啦！", "Meow, I am back!"), 2400);
     }
   }
 

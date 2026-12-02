@@ -150,8 +150,8 @@
   function skip(element, forAttr) {
     if (!element) return true;
     if (element.closest(forAttr
-      ? 'script, style, pre, code, .monaco-editor, .xterm, [data-testid="user-message-bubble"], [data-testid="user-message-content"], .agy-user-bubble, .agy-user-bubble-frame, [data-testid="model-selector-panel"], [data-testid="model-selector-trigger"], .ces-ag-section, .ces-root, .ces-set'
-      : 'script, style, pre, code, textarea, input, [contenteditable="true"], .monaco-editor, .xterm, [data-testid="user-message-bubble"], [data-testid="user-message-content"], .agy-user-bubble, .agy-user-bubble-frame, [data-testid="model-selector-panel"], [data-testid="model-selector-trigger"], .ces-ag-section, .ces-root, .ces-set')) return true;
+      ? 'script, style, pre, code, .monaco-editor, .xterm, [data-agy-star-ui], [data-testid="user-message-bubble"], [data-testid="user-message-content"], .agy-user-bubble, .agy-user-bubble-frame, [data-testid="model-selector-panel"], [data-testid="model-selector-trigger"], .ces-ag-section, .ces-root, .ces-set'
+      : 'script, style, pre, code, textarea, input, [contenteditable="true"], .monaco-editor, .xterm, [data-agy-star-ui], [data-testid="user-message-bubble"], [data-testid="user-message-content"], .agy-user-bubble, .agy-user-bubble-frame, [data-testid="model-selector-panel"], [data-testid="model-selector-trigger"], .ces-ag-section, .ces-root, .ces-set')) return true;
     // Conversation titles are user content, not UI labels.
     if (element.closest('[data-testid^="conversation-row-"], [data-testid="side-question-row"], [data-testid="breadcrumb-segment"], [data-testid="subagent-node"]') && !element.closest('button, [role="button"]')) return true;
     const user = element.closest('[data-testid="user-input-step"], [aria-label="User message"]');

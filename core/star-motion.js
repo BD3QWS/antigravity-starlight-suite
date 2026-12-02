@@ -11,13 +11,14 @@
  * 5) Shooting stars: 55% Gold, 25% Violet, 20% Blue + True Gemini Twin Meteors + Vivid 1–3 min Meteor Shower (12–25s).
  * 6) 75% downward fall / 25% upward drift; Pearl-White + Lavender-Purple + Sakura lily petals.
  */
-(function () {
+(function (standalone) {
   'use strict';
   if (typeof window === 'undefined' || typeof document === 'undefined') return;
   if (location.protocol === 'plugin:') return;
 
   const STATE_KEY = '__agyStarMotionRuntimeV12_8';
   const PREF_KEY = 'agyStarMotionPrefsV1';
+  const EMPTY_PROFILE = { orbits: [], nativeJewels: [] };
   for (const oldKey of [
     '__agyStarMotionRuntimeV1',
     '__agyStarMotionRuntimeV2',
@@ -227,17 +228,23 @@
   };
 
   function getWallpaperState() {
-    let wpId = 'auto';
-    try {
-      const raw = window.localStorage?.getItem('agyStarSkinPrefsV4') || readCookie('agyStarSkinPrefsV4');
-      if (raw) {
-        const sp = JSON.parse(raw);
-        if (sp.wallpaperId) wpId = sp.wallpaperId;
-      }
-    } catch (_) {}
+    const wpLayer = !standalone ? document.getElementById('agy-star-wallpaper-v4') : null;
+    let wpId = wpLayer?.dataset?.wallpaperId || 'auto';
+    if (wpId === 'auto') {
+      try {
+        const raw = standalone ? null : (window.localStorage?.getItem('agyStarSkinPrefsV4') || readCookie('agyStarSkinPrefsV4'));
+        if (raw) {
+          const sp = JSON.parse(raw);
+          if (sp.wallpaperId) wpId = sp.wallpaperId;
+        }
+      } catch (_) {}
+    }
 
     let isDark = false;
-    if (wpId === 'a-light' || wpId === 'b-light') {
+    const layerTone = wpLayer && wpLayer.style.display !== 'none' ? wpLayer.dataset?.tone : '';
+    if (layerTone === 'dark' || layerTone === 'light') {
+      isDark = layerTone === 'dark';
+    } else if (wpId === 'a-light' || wpId === 'b-light') {
       isDark = false;
     } else if (wpId === 'a-dark' || wpId === 'b-dark') {
       isDark = true;
@@ -249,7 +256,8 @@
     }
 
     const isB = wpId === 'b-light' || wpId === 'b-dark';
-    return { isDark, isB, profile: isB ? CHAR_B : CHAR_A };
+    const followsOriginalArt = !standalone && wpLayer?.dataset?.nativeMotion === 'true';
+    return { isDark, isB, followsOriginalArt, profile: followsOriginalArt ? (isB ? CHAR_B : CHAR_A) : EMPTY_PROFILE };
   }
 
   function getCoverMetrics() {
@@ -907,10 +915,11 @@
   // ---------- Balanced Placement & Flow ----------
 
   function isOnCharacterFace(x, y) {
+    const { isB, followsOriginalArt } = getWallpaperState();
+    if (!followsOriginalArt) return false;
     const m = getCoverMetrics();
     const u = (x - m.ox) / m.drawW;
     const v = (y - m.oy) / m.drawH;
-    const { isB } = getWallpaperState();
     if (isB) {
       return u > 0.67 && u < 0.90 && v > 0.24 && v < 0.64;
     }
@@ -955,10 +964,11 @@
   }
 
   function isOnCharacterEyes(x, y) {
+    const { isB, followsOriginalArt } = getWallpaperState();
+    if (!followsOriginalArt) return false;
     const m = getCoverMetrics();
     const u = (x - m.ox) / m.drawW;
     const v = (y - m.oy) / m.drawH;
-    const { isB } = getWallpaperState();
     if (isB) {
       return u > 0.72 && u < 0.90 && v > 0.28 && v < 0.56;
     }
@@ -1089,10 +1099,11 @@
   }
 
   function isOnCharacterBody(x, y) {
+    const { isB, followsOriginalArt } = getWallpaperState();
+    if (!followsOriginalArt) return false;
     const m = getCoverMetrics();
     const u = (x - m.ox) / m.drawW;
     const v = (y - m.oy) / m.drawH;
-    const { isB } = getWallpaperState();
     if (isB) {
       return u > 0.60 && v > 0.08;
     }
@@ -1282,7 +1293,7 @@
     syncAmbientEntities();
 
     // 5. Orbital Prism Stars
-    const beadCount = vivid ? 2 : 1;
+    const beadCount = profile.orbits.length ? (vivid ? 2 : 1) : 0;
     orbitBeads = [];
     for (let i = 0; i < beadCount; i++) {
       const orbIdx = i % profile.orbits.length;
@@ -2408,9 +2419,9 @@
   }
 
   function attachToWallpaperLayer() {
-    const wpLayer = document.getElementById('agy-star-wallpaper-v4');
+    const wpLayer = standalone ? document.body : document.getElementById('agy-star-wallpaper-v4');
     if (!wpLayer) return false;
-    if (!sheenCanvas || !sheenCanvas.isConnected || sheenCanvas.parentElement !== wpLayer) {
+    if (!standalone && (!sheenCanvas || !sheenCanvas.isConnected || sheenCanvas.parentElement !== wpLayer)) {
       sheenCanvas?.remove();
       sheenCanvas = document.createElement('canvas');
       sheenCanvas.id = 'agy-star-sheen-canvas';
@@ -2435,13 +2446,14 @@
       canvas.setAttribute('aria-hidden', 'true');
       canvas.setAttribute('data-agy-star-ui', '1');
       Object.assign(canvas.style, {
-        position: 'absolute',
+        position: standalone ? 'fixed' : 'absolute',
         inset: '0',
         width: '100%',
         height: '100%',
         pointerEvents: 'none',
         display: 'block'
       });
+      if (standalone) Object.assign(canvas.style, { zIndex: '40', opacity: '0.45' });
       wpLayer.appendChild(canvas);
       ctx = canvas.getContext('2d', { alpha: true });
       resizeCanvas();
@@ -2451,6 +2463,7 @@
 
   function shouldAnimate() {
     if (destroyed || prefs.mode === 'off' || document.hidden || pausedByBlur) return false;
+    if (standalone) return true;
     if (!document.documentElement.classList.contains('agy-star-on')) return false;
     const wpLayer = document.getElementById('agy-star-wallpaper-v4');
     if (!wpLayer || wpLayer.style.display === 'none') return false;
@@ -2470,7 +2483,7 @@
     [248, 178, 236]   // sakura rose
   ];
 
-  let lastIsB = null;
+  let lastProfile = null;
 
   function renderFrame(now) {
     if (destroyed) return;
@@ -2492,11 +2505,11 @@
     }
     ensureSprites();
 
-    const { isDark, isB, profile } = getWallpaperState();
-    if (lastIsB !== null && lastIsB !== isB) {
+    const { isDark, profile } = getWallpaperState();
+    if (lastProfile !== null && lastProfile !== profile) {
       initEntities();
     }
-    lastIsB = isB;
+    lastProfile = profile;
 
     const starburst = prefs.mode === 'starburst';
     const vivid = prefs.mode === 'vivid' || starburst;
@@ -3014,6 +3027,12 @@
     resizeCanvas();
   }
 
+  function onStandaloneShortcut(e) {
+    if (!(e.ctrlKey || e.metaKey) || !e.shiftKey || e.altKey || e.repeat || e.code !== 'KeyJ') return;
+    e.preventDefault();
+    setMode({ soft: 'vivid', vivid: 'starburst', starburst: 'off', off: 'soft' }[prefs.mode] || 'soft');
+  }
+
   function onCommand(e) {
     const d = e?.detail;
     if (!d) return;
@@ -3044,6 +3063,7 @@
     window.removeEventListener('blur', onBlur);
     window.removeEventListener('focus', onFocus);
     window.removeEventListener('resize', onResize);
+    window.removeEventListener('keydown', onStandaloneShortcut);
     window.removeEventListener('agy-star-motion-command', onCommand);
     canvas?.remove();
     sheenCanvas?.remove();
@@ -3060,6 +3080,7 @@
     window.addEventListener('blur', onBlur);
     window.addEventListener('focus', onFocus);
     window.addEventListener('resize', onResize);
+    if (standalone) window.addEventListener('keydown', onStandaloneShortcut);
     window.addEventListener('agy-star-motion-command', onCommand);
 
     syncState();
@@ -3086,4 +3107,4 @@
   } else {
     boot();
   }
-})();
+})(/*__AGY_STAR_MOTION_STANDALONE__*/);

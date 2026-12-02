@@ -17,9 +17,11 @@ function parseArgs(argv) {
   const opts = {
     out: path.join(ROOT, 'dist', 'starlight-bundle.js'),
     withZh: false,
+    includeSkin: true,
     includePet: true,
     includeMotion: true,
     includeEffort: true,
+    wallpaperConfig: null,
     check: true,
     base: null
   };
@@ -29,8 +31,12 @@ function parseArgs(argv) {
       opts.out = path.resolve(argv[++i]);
     } else if (a === '--base' && argv[i + 1]) {
       opts.base = path.resolve(argv[++i]);
+    } else if (a === '--wallpapers' && argv[i + 1]) {
+      opts.wallpaperConfig = path.resolve(argv[++i]);
     } else if (a === '--with-zh') {
       opts.withZh = true;
+    } else if (a === '--no-skin') {
+      opts.includeSkin = false;
     } else if (a === '--no-pet') {
       opts.includePet = false;
     } else if (a === '--no-motion') {
@@ -45,6 +51,8 @@ function parseArgs(argv) {
 Options:
   --out <file>    Output bundle path (default: dist/starlight-bundle.js)
   --with-zh       Include optional zh-CN UI localization overlay
+  --no-skin       Exclude wallpaper, glass theme and quota slogans
+  --wallpapers    Read wallpaper replacements and crop settings from a JSON file
   --no-pet        Exclude desktop cat-girl pet widget
   --no-motion     Exclude dynamic starlight canvas engine
   --no-effort     Exclude reasoning effort slider
@@ -68,7 +76,7 @@ function readUtf8(relPath) {
 }
 
 function toDataUri(relPath, mime) {
-  const full = path.join(ROOT, relPath);
+  const full = path.isAbsolute(relPath) ? relPath : path.join(ROOT, relPath);
   if (!fs.existsSync(full)) {
     throw new Error(`Missing asset: ${full}`);
   }
@@ -88,25 +96,56 @@ function buildZhLayer() {
   return tpl.replace('/*__AGY_LOCALE__*/', () => asciiJson(locale));
 }
 
-function buildSkinLayer() {
-  const specs = [
-    { id: 'a-light', label: '浅紫星海（推荐）', short: '浅紫星海', tone: 'light', file: 'assets/wallpapers/starcat_A_light.webp' },
-    { id: 'a-dark',  label: '暗紫星海（推荐）', short: '暗紫星海', tone: 'dark',  file: 'assets/wallpapers/starcat_A_dark.webp' },
-    { id: 'b-light', label: '浅紫特写',             short: '浅紫特写', tone: 'light', file: 'assets/wallpapers/starcat_B_light.webp' },
-    { id: 'b-dark',  label: '暗紫特写',             short: '暗紫特写', tone: 'dark',  file: 'assets/wallpapers/starcat_B_dark.webp' }
-  ];
-  const wallpapers = specs.map((s) => ({
-    id: s.id,
-    label: s.label,
-    short: s.short,
-    tone: s.tone,
-    dataUri: toDataUri(s.file, 'image/webp')
-  }));
+function buildSkinLayer(opts) {
+  const specs = JSON.parse(readUtf8('assets/wallpapers/presets.json'));
+  const mi = { '.jpg': 'jpeg', '.jpeg': 'jpeg', '.png': 'png', '.webp': 'webp', '.gif': 'gif', '.bmp': 'bmp' };
+  const crops = opts.wallpaperConfig
+    ? JSON.parse(readUtf8(opts.wallpaperConfig).replace(/^\uFEFF/, ''))
+    : {};
+  const limit = (value, min, max, fallback) =>
+    Number.isFinite(value) ? Math.max(min, Math.min(max, value)) : fallback;
+  const wallpapers = [];
+  for (const spec of specs) {
+    const crop = crops[spec.id] || {};
+    if (crop.Removed === true) continue;
+    const file = crop.File
+      ? path.resolve(path.dirname(opts.wallpaperConfig), crop.File)
+      : path.join(ROOT, 'assets', 'wallpapers', spec.file);
+    const mediaType = mi[path.extname(file).toLowerCase()];
+    if (!mediaType) throw new Error(`Unsupported wallpaper type for ${spec.id}: ${file}`);
+    if (fs.statSync(file).size > 12 * 1024 * 1024) throw new Error(`Wallpaper exceeds 12 MiB: ${file}`);
+    const x = limit(crop.X, 0, 1, 1);
+    const y = limit(crop.Y, 0, 1, 0.5);
+    const zoom = limit(crop.Zoom, 1, 4, 1);
+    const customName = typeof crop.Name === 'string' ? crop.Name.trim().slice(0, 48).trim() : '';
+    const displayName = customName || (opts.withZh ? spec.zh : spec.en);
+    const tone = crop.Tone === 'light' || crop.Tone === 'dark' ? crop.Tone : spec.tone;
+    wallpapers.push({
+      id: spec.id,
+      label: displayName,
+      short: displayName,
+      tone,
+      x, y, zoom,
+      nativeMotion: !crop.File && spec.file.startsWith('starcat_') && x === 1 && y === 0.5 && zoom === 1,
+      dataUri: toDataUri(file, `image/${mediaType}`)
+    });
+  }
+  if (wallpapers.length === 0) {
+    throw new Error('At least one wallpaper slot must remain enabled.');
+  }
   const tpl = readUtf8('core/star-skin.js');
-  return tpl.replace('/*__AGY_STAR_WALLPAPERS__*/', () => asciiJson(wallpapers));
+  const config = {
+    withZh: opts.withZh,
+    includeMotion: opts.includeMotion,
+    includePet: opts.includePet
+  };
+  return {
+    count: wallpapers.length,
+    code: tpl.replace('/*__AGY_STAR_WALLPAPERS__*/', () => asciiJson(wallpapers) + ', ' + asciiJson(config))
+  };
 }
 
-function buildPetLayer() {
+function buildPetLayer(opts) {
   const spriteNames = ['bust_idle', 'bust_blink', 'bust_sad', 'coding_idle', 'coding_happy'];
   const assets = {};
   for (const name of spriteNames) {
@@ -119,18 +158,20 @@ function buildPetLayer() {
     star_wood_release:   toDataUri('assets/pet/sfx/star_wood_release.wav', 'audio/wav')
   };
   const tpl = readUtf8('core/star-pet.js');
-  return tpl.replace('/*__AGY_STAR_PET_ASSETS__*/', () => asciiJson(assets));
+  return tpl.replace('/*__AGY_STAR_PET_ASSETS__*/', () => asciiJson(assets) + ', ' + opts.withZh);
 }
 
-function buildEffortLayer() {
+function buildEffortLayer(opts) {
   return [
+    `if (typeof window !== 'undefined') window.__agyStarlightEffortLocale = ${JSON.stringify(opts.withZh ? 'zh-CN' : 'en')};`,
     readUtf8('core/codex-effort-slider.js'),
     readUtf8('core/star-effort.js')
   ].join('\n');
 }
 
-function buildMotionLayer() {
-  return readUtf8('core/star-motion.js');
+function buildMotionLayer(opts) {
+  return readUtf8('core/star-motion.js')
+    .replace('/*__AGY_STAR_MOTION_STANDALONE__*/', String(!opts.includeSkin));
 }
 
 function appendLayer(script, marker, content) {
@@ -143,7 +184,7 @@ function main() {
   const opts = parseArgs(process.argv.slice(2));
   const banner = [
     '/*',
-    ' * antigravity-starlight-suite v0.1.0 — Non-invasive runtime overlay bundle',
+    ' * antigravity-starlight-suite v0.2.0-rc1 — Non-invasive runtime overlay bundle',
     ' * Built with zero third-party dependencies. Never modifies official app files.',
     ' */'
   ].join('\n');
@@ -152,18 +193,23 @@ function main() {
     ? fs.readFileSync(opts.base, 'utf8')
     : banner;
 
+  let wallpaperCount = 0;
   if (opts.withZh) {
     script = appendLayer(script, '/*__AGY_ZH_I18N_LAYER__*/', buildZhLayer());
   }
-  script = appendLayer(script, '/*__AGY_STAR_SKIN_LAYER__*/', buildSkinLayer());
+  if (opts.includeSkin) {
+    const skin = buildSkinLayer(opts);
+    wallpaperCount = skin.count;
+    script = appendLayer(script, '/*__AGY_STAR_SKIN_LAYER__*/', skin.code);
+  }
   if (opts.includePet) {
-    script = appendLayer(script, '/*__AGY_STAR_PET_LAYER__*/', buildPetLayer());
+    script = appendLayer(script, '/*__AGY_STAR_PET_LAYER__*/', buildPetLayer(opts));
   }
   if (opts.includeEffort) {
-    script = appendLayer(script, '/*__AGY_STAR_EFFORT_LAYER__*/', buildEffortLayer());
+    script = appendLayer(script, '/*__AGY_STAR_EFFORT_LAYER__*/', buildEffortLayer(opts));
   }
   if (opts.includeMotion) {
-    script = appendLayer(script, '/*__AGY_STAR_MOTION_LAYER__*/', buildMotionLayer());
+    script = appendLayer(script, '/*__AGY_STAR_MOTION_LAYER__*/', buildMotionLayer(opts));
   }
 
   fs.mkdirSync(path.dirname(opts.out), { recursive: true });
@@ -175,7 +221,7 @@ function main() {
 
   const sizeKb = (Buffer.byteLength(script, 'utf8') / 1024).toFixed(1);
   const features = [
-    'skin(4-wallpapers)',
+    opts.includeSkin ? `skin(${wallpaperCount}-wallpapers)` : null,
     opts.includeMotion ? 'motion' : null,
     opts.includePet ? 'pet' : null,
     opts.includeEffort ? 'effort' : null,

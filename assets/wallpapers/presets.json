@@ -1,0 +1,6 @@
+[
+  { "id": "a-light", "zh": "浅紫星海", "en": "Lavender Sky", "tone": "light", "file": "starcat_A_light.webp" },
+  { "id": "a-dark", "zh": "暗紫星海", "en": "Midnight Sky", "tone": "dark", "file": "starcat_A_dark.webp" },
+  { "id": "b-light", "zh": "浅紫特写", "en": "Lavender Portrait", "tone": "light", "file": "starcat_B_light.webp" },
+  { "id": "b-dark", "zh": "暗紫特写", "en": "Midnight Portrait", "tone": "dark", "file": "starcat_B_dark.webp" }
+]

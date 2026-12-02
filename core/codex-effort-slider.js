@@ -50,6 +50,7 @@
   function detectUiLocale(win) {
     var w = win || (typeof window !== "undefined" ? window : globalRoot);
     try {
+      if (w && w.__agyStarlightEffortLocale) return resolveUiLocale(w.__agyStarlightEffortLocale);
       var nav = w && w.navigator;
       if (nav) {
         if (Array.isArray(nav.languages) && nav.languages.length > 0 && nav.languages[0]) {

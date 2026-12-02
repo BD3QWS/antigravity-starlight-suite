@@ -1,9 +1,12 @@
 /* Antigravity Star Skin v4 (DSH line-by-line AI bubbles, exact opacities: input 14% / AI 17% / user 23% / right pane 30%) */
-(function (WALLPAPERS) {
+(function (WALLPAPERS, config) {
   'use strict';
   if (typeof window === 'undefined' || typeof document === 'undefined') return;
   if (!Array.isArray(WALLPAPERS) || WALLPAPERS.length === 0) return;
   if (location.protocol === 'plugin:') return;
+
+  const { withZh = true, includeMotion = true, includePet = true } = config || {};
+  const t = (zh, en) => withZh ? zh : en;
 
   const STATE_KEY = '__agyStarSkinRuntimeV15_8';
   const PREF_KEY = 'agyStarSkinPrefsV4';
@@ -23,17 +26,17 @@
 
   // Starlight Celestial Almanac (v0.2 · 8-State Quota & Service Dictionary)
   const QUOTA_SLOGANS = [
-    { key: 'unlimited', min: Infinity, label: '无限',   text: '星河蔽日，星芒耀彻九霄' },
-    { key: 'high',      min: 80,       label: '80%+',   text: '星光就绪，今天想构建些什么？' },
-    { key: 'mid',       min: 50,       label: '50-79%', text: '星轨正明，前路皆可驰骋' },
-    { key: 'cruise',    min: 20,       label: '20-49%', text: '星河未央，灵感仍在巡航' },
-    { key: 'low',       min: 1,        label: '1-19%',  text: '星辉尚存，尚可逆流而上' },
-    { key: 'short0',    min: 0,        label: '短0%',   text: '长夜无星，唯有静待天明' },
-    { key: 'weekly0',   min: -1,       label: '周0%',   text: '星落琼崖，或有再升之刻' },
-    { key: 'overload',  min: -2,       label: '过载',   text: '繁云遮天，总有散去之时' }
+    { key: 'unlimited', min: Infinity, label: t('无限', 'Unlimited'), text: t('星河蔽日，星芒耀彻九霄', 'Boundless starlight fills the entire sky.') },
+    { key: 'high',      min: 80,       label: '80%+',                 text: t('星光就绪，今天想构建些什么？', 'The stars are ready. What will you build today?') },
+    { key: 'mid',       min: 50,       label: '50-79%',               text: t('星轨正明，前路皆可驰骋', 'Clear skies ahead. Build something bold.') },
+    { key: 'cruise',    min: 20,       label: '20-49%',               text: t('星河未央，灵感仍在巡航', 'The galaxy is still awake. Keep exploring.') },
+    { key: 'low',       min: 1,        label: '1-19%',                text: t('星辉尚存，尚可逆流而上', 'A little starlight goes a long way.') },
+    { key: 'short0',    min: 0,        label: t('短0%', '5h 0%'),     text: t('长夜无星，唯有静待天明', 'The stars will return at dawn.') },
+    { key: 'weekly0',   min: -1,       label: t('周0%', 'Wk 0%'),     text: t('星落琼崖，或有再升之刻', 'Stars rest beyond the horizon until they rise again.') },
+    { key: 'overload',  min: -2,       label: t('过载', 'Busy'),      text: t('繁云遮天，总有散去之时', 'Heavy clouds pass; clear starlight will return.') }
   ];
   const SLOGAN_BY_KEY = Object.fromEntries(QUOTA_SLOGANS.map((s) => [s.key, s]));
-  const SLOGAN_PHOTO = '星穹无界，逸想成真';
+  const SLOGAN_PHOTO = t('星穹无界，逸想成真', 'Under an endless sky, imagine anything.');
   const ALL_SLOGAN_TEXTS = new Set([...QUOTA_SLOGANS.map((s) => s.text), SLOGAN_PHOTO]);
   const OVERLOAD_RE = /\b(503|service unavailable|model overloaded|server overloaded|temporarily unavailable|under maintenance)\b|(?:服务器过载|服务暂时不可用|系统维护中|算力拥堵)/i;
   const UPSTREAM_GREETING_RE = /^(?:你好(?:[，,]\s*[\s\S]+)?[，,]今天想(?:完成|构建)什么？|嗨[，,]\s*[\s\S]+[，,]今天想构建什么？|欢迎回来(?:[，,]\s*[\s\S]+)?[，。]我们从哪里继续？|很高兴见到你(?:[，,]\s*[\s\S]+)?[，。]接下来做什么？|Hi\s+[\s\S]+?,\s*what can we get done today\?|Hey\s+[\s\S]+?,\s*what should we build today\?|Welcome back[\s\S]*?Where should we pick up\?|Good to see you[\s\S]*?What's next\?)$/i;
@@ -87,6 +90,7 @@
   let prefs = loadPrefs();
   let root = null;
   let layer = null;
+  let wallpaperImage = null;
   let styleEl = null;
   let uiWrap = null;
   let panelOpen = false;
@@ -560,6 +564,13 @@
         line-height: 1;
         transition: background 0.15s ease;
       }
+      #agy-star-switcher-pill .agy-sp-pill-label {
+        display: inline-block;
+        max-width: 164px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
       #agy-star-switcher-pill button:hover { background: rgba(188, 160, 255, 0.24); }
       #agy-star-switcher-panel {
         position: absolute;
@@ -582,9 +593,11 @@
       .agy-sp-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
       .agy-sp-btn {
         all: unset;
+        box-sizing: border-box;
+        min-width: 0;
         cursor: pointer;
         text-align: center;
-        padding: 7px 4px;
+        padding: 7px 8px;
         border-radius: 10px;
         font-size: 11.5px;
         color: #e9e0ff;
@@ -592,6 +605,8 @@
         border: 1px solid rgba(196, 172, 255, 0.2);
         transition: all 0.15s ease;
         white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
       }
       .agy-sp-btn:hover { background: rgba(186, 158, 255, 0.22); }
       .agy-sp-btn.active {
@@ -1142,7 +1157,11 @@
       document.documentElement.removeAttribute('data-agy-star-mode');
       document.documentElement.removeAttribute('data-agy-star-auto-ink');
       syncShadowPlugins(null);
-      if (layer) layer.style.display = 'none';
+      if (layer) {
+        layer.style.display = 'none';
+        delete layer.dataset.wallpaperId;
+        delete layer.dataset.tone;
+      }
       restoreAllTracked();
       lastThemeDark = null;
       renderSwitcherUI();
@@ -1161,11 +1180,18 @@
         height: '100vh',
         zIndex: '0',
         pointerEvents: 'none',
-        backgroundRepeat: 'no-repeat',
-        backgroundPosition: 'right center',
-        backgroundSize: 'cover',
-        transition: 'opacity 0.25s ease, background-image 0.25s ease'
+        overflow: 'hidden',
+        transition: 'opacity 0.25s ease'
       });
+      wallpaperImage = document.createElement('img');
+      wallpaperImage.alt = '';
+      wallpaperImage.draggable = false;
+      wallpaperImage.decoding = 'async';
+      Object.assign(wallpaperImage.style, {
+        position: 'absolute', inset: '0', width: '100%', height: '100%', maxWidth: 'none',
+        objectFit: 'cover', pointerEvents: 'none'
+      });
+      layer.appendChild(wallpaperImage);
       document.body.prepend(layer);
     }
 
@@ -1177,7 +1203,14 @@
 
     layer.style.display = 'block';
     layer.style.opacity = String((prefs.opacity / 100).toFixed(2));
-    layer.style.backgroundImage = `url("${wp.dataUri}")`;
+    layer.dataset.nativeMotion = String(wp.nativeMotion);
+    layer.dataset.wallpaperId = wp.id;
+    layer.dataset.tone = wp.tone || 'light';
+    const position = `${(wp.x ?? 1) * 100}% ${(wp.y ?? 0.5) * 100}%`;
+    wallpaperImage.style.objectPosition = position;
+    wallpaperImage.style.transformOrigin = position;
+    wallpaperImage.style.transform = `scale(${wp.zoom ?? 1})`;
+    if (wallpaperImage.getAttribute('src') !== wp.dataUri) wallpaperImage.src = wp.dataUri;
 
     scan();
     renderSwitcherUI();
@@ -1198,8 +1231,11 @@
     const curId = wp ? wp.id : 'off';
     const labelBtn = uiWrap.querySelector('[data-role="cycle"]');
     if (labelBtn) {
-      labelBtn.textContent = wp ? `✦ ${wp.short}` : '✦ 原版';
-      labelBtn.title = '点击切换下一张壁纸（快捷键 Cmd+Shift+B）';
+      const labelSpan = labelBtn.querySelector('.agy-sp-pill-label') || labelBtn;
+      labelSpan.textContent = wp ? `✦ ${wp.short}` : t('✦ 原版', '✦ Original');
+      labelBtn.title = wp
+        ? `${wp.label} · ${t('点击切换下一张壁纸（快捷键 Ctrl/Cmd+Shift+B）', 'Click for next wallpaper (Ctrl/Cmd+Shift+B)')}`
+        : t('点击切换下一张壁纸（快捷键 Ctrl/Cmd+Shift+B）', 'Next wallpaper (Ctrl/Cmd+Shift+B)');
     }
     for (const btn of uiWrap.querySelectorAll('[data-wp]')) {
       btn.classList.toggle('active', btn.getAttribute('data-wp') === curId);
@@ -1226,7 +1262,7 @@
     }
     const prevBtn = uiWrap.querySelector('[data-slogan="preview"]');
     if (prevBtn) {
-      prevBtn.textContent = previewTierIdx >= 0 ? `预览:${QUOTA_SLOGANS[previewTierIdx].label}` : '预览8境';
+      prevBtn.textContent = previewTierIdx >= 0 ? `${t('预览', 'Preview')}: ${QUOTA_SLOGANS[previewTierIdx].label}` : t('预览8境', 'Preview 8');
     }
   }
 
@@ -1345,7 +1381,7 @@
           return { ...matched[0], model: matched[0].label };
         }
       }
-      return { ...entries[0], model: entries[0].label || '当前模型' };
+      return { ...entries[0], model: entries[0].label || t('当前模型', 'Current model') };
     } catch (_) {
       return null;
     }
@@ -1371,10 +1407,13 @@
     if (hrs >= 24) {
       const days = Math.floor(hrs / 24);
       const remH = hrs % 24;
-      return remH > 0 ? `（约 ${days} 天 ${remH} 小时后恢复）` : `（约 ${days} 天后恢复）`;
+      return remH > 0
+        ? t(`（约 ${days} 天 ${remH} 小时后恢复）`, ` (~${days}d ${remH}h until reset)`)
+        : t(`（约 ${days} 天后恢复）`, ` (~${days}d until reset)`);
     }
-    if (hrs >= 1) return `（约 ${hrs} 小时后恢复）`;
-    return `（约 ${Math.max(1, Math.round(waitMs / 60000))} 分钟后恢复）`;
+    if (hrs >= 1) return t(`（约 ${hrs} 小时后恢复）`, ` (~${hrs}h until reset)`);
+    const mins = Math.max(1, Math.round(waitMs / 60000));
+    return t(`（约 ${mins} 分钟后恢复）`, ` (~${mins}m until reset)`);
   }
 
   function applySlogan() {
@@ -1384,23 +1423,23 @@
     if (previewTierIdx >= 0) {
       const tier = QUOTA_SLOGANS[previewTierIdx];
       targetText = tier.text;
-      tooltipText = `观象预览（${tier.label}）· 点击恢复随额自动或切拍照标语`;
+      tooltipText = t(`观象预览（${tier.label}）· 点击恢复随额自动或切拍照标语`, `Preview (${tier.label}) · click to switch slogan`);
     } else if (prefs.sloganMode === 'photo') {
       targetText = SLOGAN_PHOTO;
-      tooltipText = '拍照大片模式 · 点击切回随额自动标语';
+      tooltipText = t('拍照大片模式 · 点击切回随额自动标语', 'Photo slogan · click to return to quota mode');
     } else {
       const overloaded = detectServiceOverload();
       const q = readLiveModelQuota();
       const tier = pickQuotaSlogan(q, overloaded);
       targetText = tier.text;
       if (overloaded) {
-        tooltipText = '检测到服务端过载/维护提示（您的额度未损）· 点击切拍照标语';
+        tooltipText = t('检测到服务端过载/维护提示（您的额度未损）· 点击切拍照标语', 'Service overloaded/maintenance detected · click for photo slogan');
       } else if (q?.unlimited) {
-        tooltipText = `${q.model} 无限星河算力 · 点击切拍照标语`;
+        tooltipText = t(`${q.model} 无限星河算力 · 点击切拍照标语`, `${q.model}: unlimited quota · click for photo slogan`);
       } else if (q) {
-        tooltipText = `${q.model} 剩余额度：${q.pct}%${q.pct <= 0 ? formatWaitHint(q.waitMs) : ''} · 点击切拍照标语`;
+        tooltipText = t(`${q.model} 剩余额度：${q.pct}%${q.pct <= 0 ? formatWaitHint(q.waitMs) : ''} · 点击切拍照标语`, `${q.model}: ${q.pct}% quota left${q.pct <= 0 ? formatWaitHint(q.waitMs) : ''} · click for photo slogan`);
       } else {
-        tooltipText = '随额自动模式 · 点击切拍照标语';
+        tooltipText = t('随额自动模式 · 点击切拍照标语', 'Quota mode · click for photo slogan');
       }
     }
 
@@ -1442,69 +1481,91 @@
     uiWrap.setAttribute('data-agy-star-ui', '1');
     uiWrap.setAttribute('data-agy-hans-ui', '1');
 
-    const wpButtons = WALLPAPERS.map(
-      (w) => `<button type="button" class="agy-sp-btn" data-wp="${w.id}">${w.label}</button>`
-    ).join('') + `<button type="button" class="agy-sp-btn" data-wp="off" style="grid-column:1 / -1;">关闭壁纸</button>`;
-
     uiWrap.innerHTML = `
       <div id="agy-star-switcher-panel">
-        <div class="agy-sp-title">✦ 星语壁纸 & 磨砂调节</div>
-        <div class="agy-sp-grid">${wpButtons}</div>
+        <div class="agy-sp-title">${t('✦ 星语壁纸 & 磨砂调节', '✦ Wallpaper & glass')}</div>
+        <div class="agy-sp-grid" data-role="wp-grid"></div>
         <div class="agy-sp-row">
-          <div class="agy-sp-row-head"><span>界面衬底模式</span></div>
+          <div class="agy-sp-row-head"><span>${t('界面衬底模式', 'Surface style')}</span></div>
           <div class="agy-sp-grid">
-            <button type="button" class="agy-sp-btn" data-mode="glass">磨砂轻泡</button>
-            <button type="button" class="agy-sp-btn" data-mode="transparent">全透无底</button>
+            <button type="button" class="agy-sp-btn" data-mode="glass">${t('磨砂轻泡', 'Frosted glass')}</button>
+            <button type="button" class="agy-sp-btn" data-mode="transparent">${t('全透无底', 'Transparent')}</button>
           </div>
         </div>
         <div class="agy-sp-row">
-          <div class="agy-sp-row-head"><span>玻璃浓度倍率</span><span data-role="gl-val">${prefs.glassScale}%</span></div>
+          <div class="agy-sp-row-head"><span>${t('玻璃浓度倍率', 'Glass intensity')}</span><span data-role="gl-val">${prefs.glassScale}%</span></div>
           <input type="range" class="agy-sp-slider" data-role="gl-slider" min="40" max="200" step="5" value="${prefs.glassScale}" />
         </div>
         <div class="agy-sp-row">
-          <div class="agy-sp-row-head"><span>壁纸透明度</span><span data-role="op-val">${prefs.opacity}%</span></div>
+          <div class="agy-sp-row-head"><span>${t('壁纸透明度', 'Wallpaper opacity')}</span><span data-role="op-val">${prefs.opacity}%</span></div>
           <input type="range" class="agy-sp-slider" data-role="op-slider" min="15" max="100" step="1" value="${prefs.opacity}" />
         </div>
-        <div class="agy-sp-row">
-          <div class="agy-sp-row-head"><span>动态星尘壁纸</span><span data-role="sb-badge" style="display:none;font-size:10px;color:#ffdca0;">✦ 重开恢复日常档</span></div>
+        <div class="agy-sp-row" data-feature="motion">
+          <div class="agy-sp-row-head"><span>${t('动态星尘壁纸', 'Animated starfield')}</span><span data-role="sb-badge" style="display:none;font-size:10px;color:#ffdca0;">${t('✦ 重开恢复日常档', '✦ Resets on restart')}</span></div>
           <div class="agy-sp-grid" style="grid-template-columns:1fr 1fr 1fr 1fr;">
-            <button type="button" class="agy-sp-btn" data-motion="soft">柔和</button>
-            <button type="button" class="agy-sp-btn" data-motion="vivid">璀璨</button>
-            <button type="button" class="agy-sp-btn" data-motion="starburst" title="录屏展示专用：持续流星雨 + 大彗星 + 7星齐飞，重启自动恢复日常档">星爆</button>
-            <button type="button" class="agy-sp-btn" data-motion="off">关闭</button>
+            <button type="button" class="agy-sp-btn" data-motion="soft">${t('柔和', 'Soft')}</button>
+            <button type="button" class="agy-sp-btn" data-motion="vivid">${t('璀璨', 'Vivid')}</button>
+            <button type="button" class="agy-sp-btn" data-motion="starburst" title="${t('录屏展示专用：持续流星雨 + 大彗星 + 7星齐飞，重启自动恢复日常档', 'Showcase mode: continuous meteors, grand comets & 7-star waves (resets to Vivid on restart)')}">${t('星爆', 'Burst')}</button>
+            <button type="button" class="agy-sp-btn" data-motion="off">${t('关闭', 'Off')}</button>
           </div>
           <div class="agy-sp-sb-tools" data-role="starburst-tools">
-            <button type="button" class="agy-sp-btn" data-sb-act="comet" title="立即在屏幕左下方召唤大彗星坠落绽放（可连点齐飞）">☄️ 大彗星</button>
-            <button type="button" class="agy-sp-btn" data-sb-act="seven" title="立即召唤 7 星齐飞编队">✨ 7星雨</button>
-            <button type="button" class="agy-sp-btn" data-sb-act="whiteout" title="开关观赏/录屏模式：自动收起侧边栏并开启超频星爆（按 Esc 也可随时退出）">🎬 观赏:关</button>
+            <button type="button" class="agy-sp-btn" data-sb-act="comet" title="${t('立即在屏幕左下方召唤大彗星坠落绽放（可连点齐飞）', 'Launch a grand comet now')}">${t('☄️ 大彗星', '☄️ Comet')}</button>
+            <button type="button" class="agy-sp-btn" data-sb-act="seven" title="${t('立即召唤 7 星齐飞编队', 'Launch a 7-star meteor wave')}">${t('✨ 7星雨', '✨ 7-Star')}</button>
+            <button type="button" class="agy-sp-btn" data-sb-act="whiteout" title="${t('开关观赏/录屏模式：自动收起侧边栏并开启超频星爆（按 Esc 也可随时退出）', 'Toggle Showcase mode (press Esc to exit)')}">${t('🎬 观赏:关', '🎬 Show:Off')}</button>
             <div class="agy-sp-sb-sub" data-role="showcase-sub">
-              <button type="button" class="agy-sp-btn" data-sb-flash="full" title="大彗星撞击时触发 100% 全屏纯白圣光（420ms），适合后期卡白屏转场">⚪ 全白转场</button>
-              <button type="button" class="agy-sp-btn" data-sb-flash="soft" title="大彗星撞击时触发短促柔和圣辉，不盖死画面直出漫天散星">✨ 柔光圣辉</button>
+              <button type="button" class="agy-sp-btn" data-sb-flash="full" title="${t('大彗星撞击时触发 100% 全屏纯白圣光（420ms），适合后期卡白屏转场', 'Full whiteout flash on comet impact (420ms)')}">${t('⚪ 全白转场', '⚪ Whiteout')}</button>
+              <button type="button" class="agy-sp-btn" data-sb-flash="soft" title="${t('大彗星撞击时触发短促柔和圣辉，不盖死画面直出漫天散星', 'Soft radiance flash on comet impact')}">${t('✨ 柔光圣辉', '✨ Soft Glow')}</button>
             </div>
           </div>
         </div>
-        <div class="agy-sp-row">
-          <div class="agy-sp-row-head"><span>Q 版星猫娘挂件</span></div>
+        <div class="agy-sp-row" data-feature="pet">
+          <div class="agy-sp-row-head"><span>${t('Q 版星猫娘挂件', 'Starlight pet')}</span></div>
           <div class="agy-sp-grid">
-            <button type="button" class="agy-sp-btn" data-pet="show">显示猫娘</button>
-            <button type="button" class="agy-sp-btn" data-pet="hide">暂时隐藏</button>
+            <button type="button" class="agy-sp-btn" data-pet="show">${t('显示猫娘', 'Show pet')}</button>
+            <button type="button" class="agy-sp-btn" data-pet="hide">${t('暂时隐藏', 'Hide pet')}</button>
           </div>
         </div>
         <div class="agy-sp-row">
-          <div class="agy-sp-row-head"><span>首页标语（实时随额度变化）</span></div>
+          <div class="agy-sp-row-head"><span>${t('首页标语（实时随额度变化）', 'Home slogan')}</span></div>
           <div class="agy-sp-grid" style="grid-template-columns:1fr 1fr 1fr;">
-            <button type="button" class="agy-sp-btn" data-slogan="auto">随额自动</button>
-            <button type="button" class="agy-sp-btn" data-slogan="photo">星穹无界</button>
-            <button type="button" class="agy-sp-btn" data-slogan="preview">预览8境</button>
+            <button type="button" class="agy-sp-btn" data-slogan="auto">${t('随额自动', 'Quota-aware')}</button>
+            <button type="button" class="agy-sp-btn" data-slogan="photo">${t('星穹无界', 'Photo slogan')}</button>
+            <button type="button" class="agy-sp-btn" data-slogan="preview">${t('预览8境', 'Preview 8')}</button>
           </div>
         </div>
-        <div class="agy-sp-hint">⌘⇧B 切壁纸 · ⌘⇧M 开关猫娘 · 右键猫娘换款</div>
+        <div class="agy-sp-hint">${t('⌘⇧B 切壁纸 · ⌘⇧M 开关猫娘 · 右键猫娘换款', 'Ctrl/Cmd+Shift+B cycles wallpapers')}</div>
       </div>
       <div id="agy-star-switcher-pill">
-        <button type="button" data-role="cycle">✦ 壁纸</button>
-        <button type="button" data-role="toggle" title="展开壁纸与玻璃调节">▾</button>
+        <button type="button" data-role="cycle"><span class="agy-sp-pill-label">${t('✦ 壁纸', '✦ Wallpaper')}</span></button>
+        <button type="button" data-role="toggle" title="${t('展开壁纸与玻璃调节', 'Open wallpaper settings')}">▾</button>
       </div>
     `;
+
+    const wpGrid = uiWrap.querySelector('[data-role="wp-grid"]');
+    if (wpGrid) {
+      WALLPAPERS.forEach((w, idx) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'agy-sp-btn';
+        btn.setAttribute('data-wp', w.id);
+        btn.textContent = w.label;
+        btn.title = w.label;
+        if (WALLPAPERS.length % 2 === 1 && idx === WALLPAPERS.length - 1) {
+          btn.style.gridColumn = '1 / -1';
+        }
+        wpGrid.appendChild(btn);
+      });
+      const offBtn = document.createElement('button');
+      offBtn.type = 'button';
+      offBtn.className = 'agy-sp-btn';
+      offBtn.setAttribute('data-wp', 'off');
+      offBtn.style.gridColumn = '1 / -1';
+      offBtn.textContent = t('关闭壁纸', 'Turn off wallpaper');
+      wpGrid.appendChild(offBtn);
+    }
+
+    if (!includeMotion) uiWrap.querySelector('[data-feature="motion"]')?.remove();
+    if (!includePet) uiWrap.querySelector('[data-feature="pet"]')?.remove();
 
     uiWrap.querySelector('[data-role="cycle"]').addEventListener('click', (e) => {
       e.stopPropagation();
@@ -1695,11 +1756,11 @@
       }
       if (sbBadgeEl) {
         sbBadgeEl.style.display = isSb ? 'inline' : 'none';
-        sbBadgeEl.textContent = isShowcaseOn ? '✦ 观赏中 · 按 Esc 退出' : '✦ 重开恢复日常档';
+        sbBadgeEl.textContent = isShowcaseOn ? t('✦ 观赏中 · 按 Esc 退出', '✦ Showcase · Esc to exit') : t('✦ 重开恢复日常档', '✦ Resets on restart');
       }
       if (sbWhiteoutBtn) {
         sbWhiteoutBtn.classList.toggle('active', isShowcaseOn);
-        sbWhiteoutBtn.textContent = isShowcaseOn ? '🎬 观赏:开' : '🎬 观赏:关';
+        sbWhiteoutBtn.textContent = isShowcaseOn ? t('🎬 观赏:开', '🎬 Show:On') : t('🎬 观赏:关', '🎬 Show:Off');
       }
     };
     for (const btn of uiWrap.querySelectorAll('[data-motion]')) {
