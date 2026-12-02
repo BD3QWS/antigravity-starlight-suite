@@ -2,10 +2,11 @@
 
 # ✦ Antigravity Starlight Suite
 
-**Non-invasive Starlight Theme, Dynamic Celestial Canvas, Cat-Girl Pet, Reasoning Effort Slider & Optional `zh-CN` Localization Suite for Google Antigravity**
+**Non-invasive Starlight Theme, Starburst Comet Engine, Showcase Recording Mode, Cat-Girl Pet, Reasoning Effort Slider & Optional `zh-CN` Localization Suite for Google Antigravity**
 
 > **License Scope**: Code is **MIT** / Character & artwork assets are **non-commercial** (see [`NOTICE.md`](./NOTICE.md)) · **Security**: Local CDP port binds strictly to **`127.0.0.1`** (never exposed to LAN or Internet)
 
+[![Version](https://img.shields.io/badge/Release-v0.2--rc1_Starburst_RC-ec4899.svg)](#v02-rc1-starburst--showcase-preview)
 [![License: MIT](https://img.shields.io/badge/License-MIT_(Code)-7c5cff.svg)](./LICENSE)
 [![Zero Invasive](https://img.shields.io/badge/Injection-100%25_Zero--Invasive_CDP-38bdf8.svg)](#how-it-works)
 [![i18n](https://img.shields.io/badge/Localization-Optional_zh--CN_Pack-f472b6.svg)](#installation)
@@ -17,9 +18,17 @@ English | [简体中文](./README.md)
 
 ---
 
-## 🖼️ Live Preview · Signature Combos
+## ☄️ `v0.2-rc1` Starburst & Showcase Preview
 
-> **Recommended Combos**: **Twilight Star Sea + Vivid** (dazzling twin meteors & optical sky) & **Lavender Star Sea + Soft** (calm sanctuary for all-day focus)
+> **New in `v0.2-rc1`**: **Starburst Mode** + **🎬 Showcase Recording Mode** — continuous meteor cascades, 3D helical intertwining twin/trio meteors, 7-star V-echelon formations, concurrent cinema-grade teardrop comets bursting into 137 antigravity prism stars, and direct **Full Whiteout / Soft Radiance** impact options (session-only: restarts cleanly back to Vivid!).
+
+| ☄️ Cinema-Grade Grand Comet Descent (Showcase Mode) | 🌌 Antigravity Starburst Afterglow |
+| :---: | :---: |
+| ![Starburst Grand Comet Preview](./docs/preview/starburst-comet.webp) | ![Starburst Afterglow Preview](./docs/preview/starburst-afterglow.webp) |
+
+### 🖼️ Daily Signature Combos
+
+> **Recommended Daily Combos**: **Twilight Star Sea + Vivid** (dazzling helical twin meteors & optical sky) & **Lavender Star Sea + Soft** (calm sanctuary for all-day focus)
 
 | 🌌 Twilight Star Sea + Vivid | 🌸 Lavender Star Sea + Soft |
 | :---: | :---: |
@@ -27,30 +36,32 @@ English | [简体中文](./README.md)
 
 ---
 
-## ✨ What's Inside (`v0.1.0`)
+## ✨ What's Inside (`v0.2-rc1`)
 
 One zero-dependency, **100% non-invasive** suite that transforms Google Antigravity's desktop UI via local Chrome DevTools Protocol (CDP) runtime injection — **never touching `Antigravity.app`, `Antigravity.exe`, or `app.asar`**.
 
-### 1. Four-Piece Starlight Wallpaper, Auto Dark-Ink & Live Quota Slogans (`star-skin.js`)
-- **4 curated HD WebP presets** in a clean 2×2 switcher:
-  - **Lavender Star Sea** (`a-light`, *Recommended Default*)
-  - **Twilight Star Sea** (`a-dark`, *Recommended*)
-  - **Lavender Close-Up** (`b-light`, edge-guided anime line-art sharpening)
-  - **Twilight Close-Up** (`b-dark`, edge-guided anime line-art sharpening)
-- **Dual Surface Modes**: switch freely between **Frosted Bubbles** (per-paragraph readability glass) and **Full Transparent** (zero backdrop clutter).
-- **Wallpaper-Driven Auto Dark-Ink Engine**: switching to dark wallpapers while Antigravity is in Light Mode automatically shifts glass surfaces to deep translucent violet, adapts neutral dark text/icons while preserving diff greens/reds (`+108` / `-18`), darkens approval modals with real-background luminance guards, and eliminates nested list boxes.
-- **Live Quota-Aware Welcome Slogans (5 Dynamic Tiers)**: reads real-time remaining model quota via React Fiber and automatically adapts the welcome greeting across 5 poetic starlight tiers (**hover to see exact remaining percentage**, click to toggle Photo Mode `"星穹无界，逸想成真"`, or preview all 5 tiers from the switcher panel):
+### 1. Four-Piece Starlight Wallpaper, Auto Dark-Ink & 8-State Celestial Almanac (`star-skin.js`)
+- **4 curated HD WebP presets** in a clean 2×2 switcher with **cross-port persistence** (`localStorage` + `Cookie` timestamp sync — remembers your exact last wallpaper, glass opacity, and scale across restarts):
+  - **Lavender Star Sea** (`a-light`, *Recommended*) & **Twilight Star Sea** (`a-dark`, *Recommended*)
+  - **Lavender Close-Up** (`b-light`) & **Twilight Close-Up** (`b-dark`, edge-guided anime line-art sharpening)
+- **Dual Surface Modes**: switch freely between **Frosted Bubbles** and **Full Transparent**.
+- **Wallpaper-Driven Auto Dark-Ink Engine**: full color-space luminance parsing (`oklch`/`srgb`), preserves code diff greens/reds (`+108` / `-18`), styles Shadow DOM panels & sidebar hover action trays cleanly.
+- **8-State Live Celestial Almanac Slogans**: reads live model quota, reset countdowns (distinguishing 5h vs Weekly exhaustion), unlimited tiers, and service overload banners automatically (**hover for exact remaining percentage & countdown**, click for Photo Mode `"星穹无界，逸想成真"`, or cycle all 8 states via **Preview 8**):
+  - Unlimited / AGI → `星河蔽日，星芒耀彻九霄`
   - `80%+` → `星光就绪，今天想构建些什么？`
   - `50%–79%` → `星轨正明，前路皆可驰骋`
   - `20%–49%` → `星河未央，灵感仍在巡航`
   - `1%–19%` → `星辉尚存，尚可逆流而上`
-  - `0%` → `长夜无星，唯有静待天明`
+  - 5h `0%` → `长夜无星，唯有静待天明`
+  - Weekly `0%` (`> 6h` reset) → `星落琼崖，或有再升之刻`
+  - Service Overloaded (`503`) → `繁云遮天，总有散去之时`
 
-### 2. Real-Time Dynamic Starlight Canvas (`star-motion.js`)
-- **Anchored Optical Starfield**: 4× supersampled offscreen optical stars (no harsh `+` crosses), 61% upper sky / 39% lower sky, 50% warm starlight gold / 50% moon-white.
-- **Artist-Replica Prism Stars & Lily Petals**: cold-violet (50%), ice-blue (25%), and champagne moon-white (25%) concave 4-point prism stars + gold-rimmed 5-point stars + floating lily petals.
-- **Shooting Stars, Gemini Twin Meteors & Triple Showers**: 55% gold / 25% violet / 20% blue trails; **Soft** (calm work mode), **Vivid** (with 1–3 min random meteor showers & rare tri-color triple meteors), and **Off**.
-- **Battery-Friendly**: 30fps cap, DPR ≤ 1.5, **0% CPU when window loses focus**.
+### 2. Real-Time Dynamic Starlight & Starburst Comet Engine (`star-motion.js`)
+- **4 Modes**: **Soft**, **Vivid** (with 1–3 min random meteor showers), **Starburst** (showcase mode, auto-reverts to Vivid on next launch), and **Off**.
+- **Concurrent Cinema-Grade Grand Comets**: streamlined teardrop incandescent core + tight halo corona + 4 fragmenting companion micro-nuclei + 2D radially-feathered anamorphic flare + gently tapered dual ion/gold tails → explodes in the open lower-left corridor with 12 supernova rays, triple shockwaves, and 114–137 360° antigravity rising shards.
+- **3D Helical Intertwining Twin/Trio Meteors & 7-Star Cascade**: 70% analytical 3D helical double/triple braiding orbits (30% crisp parallel flight) + sweeping 7-star V-echelon formations.
+- **🎬 Showcase Recording Mode**: auto-collapses sidebar and hides suggested prompt rows while preserving Antigravity's iconic centered logo, slogan, and glass composer; boosts sky/meteor density with `~1.40s` rapid comets and direct **Full Whiteout (420ms cut)** or **Soft Radiance** toggles (`Esc` exits cleanly anytime).
+- **Battery-Friendly & Crash-Proof**: 30fps cap, DPR ≤ 1.5, **0% CPU when unfocused**, and NaN-clamped animation guard.
 
 ### 3. Interactive Cat-Girl Desktop Pet (`star-pet.js`)
 - **Two Switchable Styles**: cool-porcelain `:3` blinking portrait + 120-frame animated coding chibi.
@@ -69,7 +80,8 @@ One zero-dependency, **100% non-invasive** suite that transforms Google Antigrav
 | --- | --- |
 | `Cmd+Shift+B` / `Ctrl+Shift+B` | Cycle wallpapers & instant toggle off |
 | `Cmd+Shift+M` / `Ctrl+Shift+M` | Instant hide/show cat-girl pet widget |
-| Bottom-right **✦ Pill** | Open skin panel (wallpapers, glass mode, opacity, dynamic starlight, slogans) |
+| `Esc` | Instant clean exit from 🎬 Showcase Mode |
+| Bottom-right **✦ Pill** | Open skin panel (wallpapers, glass mode, Starburst & Showcase controls, 8-state slogans) |
 | Right-click pet or **`⋯`** | Open pet settings (style, SFX, volume, size, thought bubble, dock) |
 
 ---
@@ -142,9 +154,9 @@ node scripts/launch-starlight.mjs --bundle dist/custom.js
 
 ---
 
-## 🗺️ Roadmap (`v0.2` Preview)
+## 🗺️ Roadmap (`v0.2+`)
 
-- **3-Tier Dynamic Sky (`Soft` / `Vivid` / `Starburst`)**: grand comet descent with scatter-star burst & 7-star meteor waves.
+- ✅ **4-Tier Dynamic Sky (`Soft` / `Vivid` / `Starburst` / `Off`) + Showcase Mode + 8-State Almanac**: live in `v0.2-rc1`!
 - **Hybrid Micro-Motion Character Mode**: optional loop-locked subtle hair/eyelash motion overlay.
 - **Community Skin Packs**: easy drop-in custom wallpaper/pet manifest support.
 

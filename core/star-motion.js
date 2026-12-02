@@ -16,7 +16,7 @@
   if (typeof window === 'undefined' || typeof document === 'undefined') return;
   if (location.protocol === 'plugin:') return;
 
-  const STATE_KEY = '__agyStarMotionRuntimeV10_1';
+  const STATE_KEY = '__agyStarMotionRuntimeV12_8';
   const PREF_KEY = 'agyStarMotionPrefsV1';
   for (const oldKey of [
     '__agyStarMotionRuntimeV1',
@@ -29,31 +29,86 @@
     '__agyStarMotionRuntimeV8',
     '__agyStarMotionRuntimeV9',
     '__agyStarMotionRuntimeV10',
+    '__agyStarMotionRuntimeV10_1',
+    '__agyStarMotionRuntimeV11_0',
+    '__agyStarMotionRuntimeV11_1',
+    '__agyStarMotionRuntimeV11_2',
+    '__agyStarMotionRuntimeV11_3',
+    '__agyStarMotionRuntimeV11_4',
+    '__agyStarMotionRuntimeV11_5',
+    '__agyStarMotionRuntimeV11_6',
+    '__agyStarMotionRuntimeV11_7',
+    '__agyStarMotionRuntimeV11_8',
+    '__agyStarMotionRuntimeV11_9',
+    '__agyStarMotionRuntimeV12_0',
+    '__agyStarMotionRuntimeV12_1',
+    '__agyStarMotionRuntimeV12_2',
+    '__agyStarMotionRuntimeV12_3',
+    '__agyStarMotionRuntimeV12_4',
+    '__agyStarMotionRuntimeV12_5',
+    '__agyStarMotionRuntimeV12_6',
+    '__agyStarMotionRuntimeV12_7',
     STATE_KEY
   ]) {
     try { window[oldKey]?.destroy?.(); } catch (_) {}
   }
 
   const DEFAULT_PREFS = {
-    mode: 'soft' // 'soft' | 'vivid' | 'off'
+    mode: 'soft' // Persistent: 'soft' | 'vivid' | 'off'; Session-only: 'starburst' (restarts into 'vivid')
   };
+
+  function readCookie(name) {
+    try {
+      const m = document.cookie.match(new RegExp('(?:^|;\\s*)' + name + '=([^;]*)'));
+      return m ? decodeURIComponent(m[1]) : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function writeCookie(name, val) {
+    try {
+      document.cookie = `${name}=${encodeURIComponent(val)}; path=/; max-age=31536000; SameSite=Lax`;
+    } catch (_) {}
+  }
 
   function loadPrefs() {
     try {
-      const raw = window.localStorage?.getItem(PREF_KEY);
-      if (!raw) return { ...DEFAULT_PREFS };
-      const p = JSON.parse(raw);
+      let best = null;
+      for (const raw of [window.localStorage?.getItem(PREF_KEY), readCookie(PREF_KEY)]) {
+        if (!raw) continue;
+        try {
+          const obj = JSON.parse(raw);
+          if (!best || (Number(obj._ts) || 0) >= (Number(best._ts) || 0)) best = obj;
+        } catch (_) {}
+      }
+      if (!best) return { ...DEFAULT_PREFS };
+      // Starburst NEVER persists across app restarts; if saved fallback is 'vivid', restores 'vivid'!
       return {
-        mode: ['soft', 'vivid', 'off'].includes(p.mode) ? p.mode : DEFAULT_PREFS.mode
+        mode: ['soft', 'vivid', 'off'].includes(best.mode) ? best.mode : DEFAULT_PREFS.mode
       };
     } catch (_) {
       return { ...DEFAULT_PREFS };
     }
   }
 
+  // Session-only Showcase Mode: 'off' | 'full' (100% pure-white cut transition) | 'soft' (ethereal short radiant flash)
+  let showcaseMode = 'off';
+  let recordWhiteout = false; // Always mirrors showcaseMode !== 'off'
+
+  function broadcastState() {
+    window.dispatchEvent(new CustomEvent('agy-star-motion-state', {
+      detail: { mode: prefs.mode, showcaseMode, recordWhiteout }
+    }));
+  }
+
   function savePrefs(p) {
-    try { window.localStorage?.setItem(PREF_KEY, JSON.stringify(p)); } catch (_) {}
-    window.dispatchEvent(new CustomEvent('agy-star-motion-state', { detail: { mode: p.mode } }));
+    // Exiting from 'starburst' persists 'vivid' as next-launch fallback; daily modes persist verbatim!
+    const persistedMode = p.mode === 'starburst' ? 'vivid' : p.mode;
+    const payload = JSON.stringify({ mode: persistedMode, _ts: Date.now() });
+    try { window.localStorage?.setItem(PREF_KEY, payload); } catch (_) {}
+    writeCookie(PREF_KEY, payload);
+    broadcastState();
   }
 
   let prefs = loadPrefs();
@@ -86,6 +141,48 @@
   let showerEndAt = 0;
   let nextShowerAt = 0;
   let nextShowerMeteorAt = 0;
+
+  // Starburst Showcase Mode (v11.5): Concurrent Multi-Comet Queue + 7-Star Cascade + Antigravity Shards + Optional Recording Whiteout
+  let lastSevenStarAt = 0;
+  let grandComets = [];
+  let nextCometAt = 0;
+  let cometEmbers = [];
+  let burstShockwaves = [];
+  let burstShards = [];
+  let impactGlows = [];
+  let whiteoutFlash = null;
+  let whiteoutEl = null; // Top-most full-screen whiteout layer (covers Logo, Slogan, Composer & Pet cleanly!)
+
+  function ensureWhiteoutOverlay() {
+    if (whiteoutEl && whiteoutEl.isConnected) return whiteoutEl;
+    if (!document.body) return null;
+    const old = document.getElementById('agy-star-whiteout-overlay');
+    if (old) old.remove();
+    whiteoutEl = document.createElement('div');
+    whiteoutEl.id = 'agy-star-whiteout-overlay';
+    whiteoutEl.setAttribute('aria-hidden', 'true');
+    whiteoutEl.setAttribute('data-agy-star-ui', '1');
+    Object.assign(whiteoutEl.style, {
+      position: 'fixed',
+      inset: '0',
+      width: '100vw',
+      height: '100vh',
+      pointerEvents: 'none',
+      zIndex: '2147483500',
+      display: 'none',
+      opacity: '0',
+      background: '#ffffff'
+    });
+    document.body.appendChild(whiteoutEl);
+    return whiteoutEl;
+  }
+
+  function hideWhiteoutOverlay() {
+    if (whiteoutEl) {
+      whiteoutEl.style.display = 'none';
+      whiteoutEl.style.opacity = '0';
+    }
+  }
 
   // Offscreen high-res sprite caches
   const SPRITE_CACHE = {
@@ -132,7 +229,7 @@
   function getWallpaperState() {
     let wpId = 'auto';
     try {
-      const raw = window.localStorage?.getItem('agyStarSkinPrefsV4');
+      const raw = window.localStorage?.getItem('agyStarSkinPrefsV4') || readCookie('agyStarSkinPrefsV4');
       if (raw) {
         const sp = JSON.parse(raw);
         if (sp.wallpaperId) wpId = sp.wallpaperId;
@@ -857,9 +954,35 @@
     return 0;               // Blue (20%)
   }
 
+  function isOnCharacterEyes(x, y) {
+    const m = getCoverMetrics();
+    const u = (x - m.ox) / m.drawW;
+    const v = (y - m.oy) / m.drawH;
+    const { isB } = getWallpaperState();
+    if (isB) {
+      return u > 0.72 && u < 0.90 && v > 0.28 && v < 0.56;
+    }
+    return u > 0.76 && u < 0.88 && v > 0.19 && v < 0.34;
+  }
+
   function makeJewelStar(randomPhase) {
-    const vivid = prefs.mode === 'vivid';
-    const pt = pickBalancedPoint(vivid ? 0.30 : 0.26);
+    const starburst = prefs.mode === 'starburst';
+    const vivid = prefs.mode === 'vivid' || starburst;
+    let pt;
+    if (starburst) {
+      // Starburst mode: strictly ZERO 4-point or 5-point stars on the character side (left sky only!)
+      pt = { x: (0.04 + Math.random() * 0.56) * w, y: (0.05 + Math.random() * 0.90) * h };
+      for (let tries = 0; tries < 10; tries++) {
+        const cx = (0.03 + Math.random() * 0.59) * w;
+        const cy = (0.05 + Math.random() * 0.90) * h;
+        if (!isOnCharacterBody(cx, cy)) {
+          pt = { x: cx, y: cy };
+          break;
+        }
+      }
+    } else {
+      pt = pickBalancedPoint(vivid ? 0.30 : 0.26);
+    }
     const onRight = pt.x > w * 0.66;
     // 5-point star share & cadence lowered by ~10% in BOTH Vivid (39%) and Soft (45%)
     const is5 = Math.random() < (vivid ? 0.39 : 0.45);
@@ -907,11 +1030,34 @@
     };
   }
 
-  function makeLilyPetal(randomY) {
-    const vivid = prefs.mode === 'vivid';
-    const startX = (0.48 + Math.random() * 0.52) * w;
+  function makeLilyPetal(randomY, forcedZone = null) {
+    const starburst = prefs.mode === 'starburst';
+    const vivid = prefs.mode === 'vivid' || starburst;
+    if (starburst) {
+      // Starburst strict zone partitioning: Character side = exact 60% of Left side (e.g., 6 char : 10 left)
+      const zone = forcedZone || (Math.random() < 0.375 ? 'char' : 'left');
+      const isChar = zone === 'char';
+      const x = isChar
+        ? (randomY ? (0.65 + Math.random() * 0.34) * w : (0.70 + Math.random() * 0.34) * w)
+        : (randomY ? (0.04 + Math.random() * 0.58) * w : (0.14 + Math.random() * 0.52) * w);
+      return {
+        x,
+        y: randomY ? Math.random() * h : -22 - Math.random() * 52,
+        vx: -((isChar ? 0.22 : 0.34) + Math.random() * (isChar ? 0.16 : 0.22)),
+        vy: (isChar ? 0.28 : 0.30) + Math.random() * 0.20,
+        size: (isChar ? 17 : 18) + Math.random() * 9,
+        rot: Math.random() * Math.PI * 2,
+        rotSpd: (Math.random() - 0.5) * 0.015,
+        flipPhase: Math.random() * Math.PI * 2,
+        flipFreq: 0.0014 + Math.random() * 0.0012,
+        spriteIdx: pickPetalSpriteIdx(),
+        alpha: isChar ? 0.64 : 0.78,
+        zone,
+        allowCharEdge: isChar
+      };
+    }
     return {
-      x: randomY ? (0.12 + Math.random() * 0.86) * w : startX,
+      x: randomY ? (0.12 + Math.random() * 0.86) * w : (0.48 + Math.random() * 0.52) * w,
       y: randomY ? Math.random() * h : -24 - Math.random() * 44,
       vx: -((vivid ? 0.32 : 0.23) + Math.random() * 0.22),
       vy: (vivid ? 0.28 : 0.21) + Math.random() * 0.20,
@@ -921,7 +1067,9 @@
       flipPhase: Math.random() * Math.PI * 2,
       flipFreq: 0.0014 + Math.random() * 0.0012,
       spriteIdx: pickPetalSpriteIdx(),
-      alpha: vivid ? 0.76 : 0.60
+      alpha: vivid ? 0.76 : 0.60,
+      zone: null,
+      allowCharEdge: false
     };
   }
 
@@ -957,10 +1105,13 @@
   // - Refined magnitude ratio: 72% pinpoint distant stars, 20% mid stars, 8% bright primary stars
   // - Soft mode noticeably calmer, gentler & dimmer; Vivid mode richer & livelier
   function initFixedStarfield() {
-    const vivid = prefs.mode === 'vivid';
-    const count = vivid ? 82 : 46;
+    const starburst = prefs.mode === 'starburst';
+    const showcase = starburst && recordWhiteout;
+    const vivid = prefs.mode === 'vivid' || starburst;
+    // Showcase overdrive: +40% then +18% fixed optical stars (108 -> 151 -> 178)
+    const count = showcase ? 178 : (starburst ? 108 : (vivid ? 82 : 46));
     const upperCount = Math.round(count * 0.61); // Exact 61% upper half, 39% lower half!
-    const minDistSq = (vivid ? 27 : 38) * (vivid ? 27 : 38);
+    const minDistSq = (showcase ? 17 : (starburst ? 23 : (vivid ? 27 : 38))) ** 2;
     fixedStars = [];
 
     for (let i = 0; i < count; i++) {
@@ -1065,17 +1216,18 @@
     }
   }
 
-  function initEntities() {
+  function syncAmbientEntities() {
+    if (w <= 0 || h <= 0) return;
     ensureSprites();
-    const vivid = prefs.mode === 'vivid';
-    const { profile } = getWallpaperState();
-    const now = performance.now();
+    const starburst = prefs.mode === 'starburst';
+    const showcase = starburst && recordWhiteout;
+    const vivid = prefs.mode === 'vivid' || starburst;
 
-    // 0. Fixed-Position Authentic Twinkling Starfield (50% Yellow, 50% White)
+    // 0. Fixed-Position Authentic Twinkling Starfield (Showcase +40%: 151 stars)
     initFixedStarfield();
 
-    // 1. Micro-stardust reduced by 60% (super clean, zero clutter!)
-    const dustCount = vivid ? 24 : 15;
+    // 1. Micro-stardust (Showcase +40% then +18%: 53 floating dust stars)
+    const dustCount = showcase ? 53 : (starburst ? 32 : (vivid ? 24 : 15));
     microDust = [];
     for (let i = 0; i < dustCount; i++) {
       const pt = pickBalancedPoint(0.28);
@@ -1095,8 +1247,8 @@
       });
     }
 
-    // 2. Prismatic Crystal Stars (4-pt stars cut by Soft -35%, Vivid -32%)
-    const jewelCount = vivid ? 8 : 5;
+    // 2. Prismatic Crystal Stars (Showcase +40% then +18%: 18 floating prism stars, strictly left sky!)
+    const jewelCount = showcase ? 18 : (starburst ? 11 : (vivid ? 8 : 5));
     jewelStars = [];
     for (let i = 0; i < jewelCount; i++) {
       jewelStars.push(makeJewelStar(true));
@@ -1105,14 +1257,31 @@
     // 3. Legacy white-core 4-point needle glints REMOVED so every 4-point star is strictly our 3 semi-chromatic artist replicas!
     needleGlints = [];
 
-    // 4. Translucent Lily Petals (Soft -25%: 5->4, Vivid -15%: 8->7)
-    const petalCount = vivid ? 7 : 4;
+    // 4. Translucent Lily Petals (Starburst: 10 left + 6 char; Showcase +40% then +18%: 17 left + 10 char = ~59% char ratio!)
     lilyPetals = [];
-    for (let i = 0; i < petalCount; i++) {
-      lilyPetals.push(makeLilyPetal(true));
+    if (starburst) {
+      const leftPetals = showcase ? 17 : 10;
+      const charPetals = showcase ? 10 : 6;
+      for (let i = 0; i < leftPetals; i++) lilyPetals.push(makeLilyPetal(true, 'left'));
+      for (let i = 0; i < charPetals; i++) lilyPetals.push(makeLilyPetal(true, 'char'));
+    } else {
+      const petalCount = vivid ? 7 : 4;
+      for (let i = 0; i < petalCount; i++) {
+        lilyPetals.push(makeLilyPetal(true));
+      }
     }
+  }
 
-    // 5. Orbital Prism Stars (reduced frequency by ~60% & replaced dotted trails with a single silk micro-arc!)
+  function initEntities() {
+    ensureSprites();
+    const starburst = prefs.mode === 'starburst';
+    const vivid = prefs.mode === 'vivid' || starburst;
+    const { profile } = getWallpaperState();
+    const now = performance.now();
+
+    syncAmbientEntities();
+
+    // 5. Orbital Prism Stars
     const beadCount = vivid ? 2 : 1;
     orbitBeads = [];
     for (let i = 0; i < beadCount; i++) {
@@ -1128,25 +1297,72 @@
       });
     }
 
-    // 6. Shooting Stars + Gemini Twins + Vivid Meteor Shower
+    // 6. Shooting Stars + Gemini Twins + Vivid Meteor Shower + Starburst Grand Comet
     shootingStars = [];
+    cometEmbers = [];
+    burstShockwaves = [];
+    burstShards = [];
+    grandComets = [];
+    impactGlows = [];
+    whiteoutFlash = null;
     nextMeteorAt = now + (vivid ? 2000 : 3000);
+    nextShowerMeteorAt = now + 240;
+    nextCometAt = starburst ? now + 1800 : 0; // First Grand Comet launches within 1.8s of entering Starburst!
     scheduleNextShower(now, true);
   }
 
   function pushSingleMeteor(now, opts) {
+    const ux = Math.cos(opts.angle);
+    const uy = Math.sin(opts.angle);
+    const vx = ux * opts.speed;
+    const vy = uy * opts.speed;
+    const speedPxPerMs = opts.speed / 16.67;
     shootingStars.push({
       x: opts.x,
       y: opts.y,
-      vx: Math.cos(opts.angle) * opts.speed,
-      vy: Math.sin(opts.angle) * opts.speed,
+      startX: opts.x,
+      startY: opts.y,
+      ux,
+      uy,
+      nx: -uy, // Unit perpendicular normal vector for helical orbiting
+      ny: ux,
+      vx,
+      vy,
+      speedPxPerMs,
       len: opts.len,
       colorIdx: opts.colorIdx, // 1=Gold, 2=Violet, 0=Blue
       fromShower: !!opts.fromShower,
       thickness: opts.thickness,
       bornAt: now,
-      lifeMs: opts.lifeMs
+      lifeMs: opts.lifeMs,
+      // Optional 3D Helical Intertwining Orbit (enabled on ALL Gemini Twin & Trio meteors!)
+      orbitRadius: opts.orbitRadius || 0,
+      orbitOmega: opts.orbitOmega || 0,
+      orbitPhase: opts.orbitPhase || 0,
+      orbitDir: opts.orbitDir || 1
     });
+  }
+
+  // Exact analytical 3D helical position at time offset `tMs` since birth (silk-smooth at any FPS!)
+  function evalMeteorPos(m, tMs) {
+    const bx = m.startX + m.ux * m.speedPxPerMs * tMs;
+    const by = m.startY + m.uy * m.speedPxPerMs * tMs;
+    if (!m.orbitRadius) {
+      return { x: bx, y: by, depth: 0 };
+    }
+    const prog = Math.min(1, Math.max(0, tMs / m.lifeMs));
+    // Graceful helical envelope: gently blooms into wide intertwining helix, then tapers cleanly
+    const envR = 0.42 + 0.58 * Math.sin(prog * Math.PI);
+    const r = m.orbitRadius * envR;
+    const theta = m.orbitPhase + tMs * m.orbitOmega * m.orbitDir;
+    const lateral = Math.sin(theta) * r;
+    const depth = Math.cos(theta); // -1 = behind axis, +1 = in front of axis (true 3D orbit illusion)
+    const axial = depth * r * 0.28;
+    return {
+      x: bx + m.nx * lateral + m.ux * axial,
+      y: by + m.ny * lateral + m.uy * axial,
+      depth
+    };
   }
 
   // Pick a guaranteed different meteor color preserving the 55/25/20 relative weights
@@ -1166,7 +1382,8 @@
   }
 
   function spawnShootingStar(now, fromShower = false, allowTwin = true) {
-    const vivid = prefs.mode === 'vivid';
+    const starburst = prefs.mode === 'starburst';
+    const vivid = prefs.mode === 'vivid' || starburst;
     const startX = fromShower
       ? (0.12 + Math.random() * 0.78) * w
       : (0.16 + Math.random() * 0.56) * w;
@@ -1182,76 +1399,960 @@
     const thickness = fromShower ? (0.85 + Math.random() * 0.52) : 1.0;
     const mainColor = pickMeteorColorIdx();
 
-    pushSingleMeteor(now, {
-      x: startX,
-      y: startY,
-      angle,
-      speed,
-      len,
-      colorIdx: mainColor,
-      fromShower,
-      thickness,
-      lifeMs
-    });
+    // Decide formation size upfront:
+    // - Showcase mode: exact 50.0% Single / 39.0% Twin / 11.0% Trio (twinChance=0.50, trioCond=0.22)
+    // - Regular Starburst: 60.0% Single / 31.2% Twin / 8.8% Trio; Soft & Vivid untouched!
+    const showcase = starburst && recordWhiteout;
+    const twinChance = showcase ? 0.50 : (starburst ? 0.40 : (fromShower ? 0.35 : (vivid ? 0.32 : 0.18)));
+    const trioChance = starburst ? 0.22 : (vivid ? (fromShower ? 0.10 : 0.08) : 0);
+    const isTwin = allowTwin && Math.random() < twinChance;
+    const isTrio = isTwin && trioChance > 0 && Math.random() < trioChance;
 
-    // True Gemini Twin Meteors (Soft 18%, Vivid normal 32%, Vivid shower 35%)
-    // 82% guaranteed heterochromatic (different colors), 18% same color!
-    const twinChance = fromShower ? 0.35 : (vivid ? 0.32 : 0.18);
-    if (allowTwin && Math.random() < twinChance) {
+    if (!isTwin) {
+      pushSingleMeteor(now, {
+        x: startX,
+        y: startY,
+        angle,
+        speed,
+        len,
+        colorIdx: mainColor,
+        fromShower,
+        thickness,
+        lifeMs
+      });
+      return;
+    }
+
+    const twinColor = Math.random() < 0.86 ? pickDifferentMeteorColor(mainColor) : mainColor;
+    const colors = [mainColor, twinColor];
+    if (isTrio) {
+      let trioColor;
+      if (twinColor !== mainColor) {
+        if (Math.random() < 0.85) {
+          trioColor = [0, 1, 2].find((c) => c !== mainColor && c !== twinColor) ?? pickDifferentMeteorColor(mainColor);
+        } else {
+          trioColor = Math.random() < 0.5 ? mainColor : twinColor;
+        }
+      } else {
+        trioColor = pickDifferentMeteorColor(mainColor);
+      }
+      colors.push(trioColor);
+    }
+
+    // 70% probability of 3D Helical Intertwining Orbit; 30% classic crisp parallel formation!
+    const useHelix = Math.random() < 0.70;
+    const count = colors.length;
+
+    if (useHelix) {
+      const helixSpeed = speed * 0.88;
+      const helixLife = Math.max(980, lifeMs * 1.24);
+      const helixLen = len * (isTrio ? 1.18 : 1.12);
+      const orbitRadius = (isTrio ? 18 : 16) + Math.random() * 8;
+      // Wide, sweeping graceful helical pitch (~1.1–1.6 unhurried orbits across the whole flight, zero tight corkscrew!)
+      const orbitOmega = 0.0062 + Math.random() * 0.0030;
+      const orbitDir = Math.random() < 0.5 ? 1 : -1;
+      const basePhase = Math.random() * Math.PI * 2;
+
+      for (let k = 0; k < count; k++) {
+        const phase = basePhase + (k * Math.PI * 2) / count;
+        pushSingleMeteor(now, {
+          x: startX,
+          y: startY,
+          angle,
+          speed: helixSpeed,
+          len: helixLen * (k === 0 ? 1.0 : (k === 1 ? 0.94 : 0.88)),
+          colorIdx: colors[k],
+          fromShower,
+          thickness: thickness * (k === 0 ? 1.04 : (k === 1 ? 0.94 : 0.86)),
+          lifeMs: helixLife,
+          orbitRadius,
+          orbitOmega,
+          orbitPhase: phase,
+          orbitDir
+        });
+      }
+    } else {
+      // Classic parallel Twin / Trio formation (30%)
       const perpAngle = angle + Math.PI / 2;
       const sideSign = Math.random() < 0.5 ? 1 : -1;
-      const gap = (18 + Math.random() * 16) * sideSign;
-      const twinColor = Math.random() < 0.82 ? pickDifferentMeteorColor(mainColor) : mainColor;
-      const delayMs = 70 + Math.random() * 65;
-
+      pushSingleMeteor(now, {
+        x: startX,
+        y: startY,
+        angle,
+        speed,
+        len,
+        colorIdx: colors[0],
+        fromShower,
+        thickness,
+        lifeMs
+      });
+      const gap2 = (18 + Math.random() * 15) * sideSign;
+      const delay2 = 65 + Math.random() * 60;
       setTimeout(() => {
         if (destroyed || !shouldAnimate()) return;
         pushSingleMeteor(performance.now(), {
-          x: startX + Math.cos(perpAngle) * gap,
-          y: startY + Math.sin(perpAngle) * gap,
-          angle: angle + (Math.random() - 0.5) * 0.016,
+          x: startX + Math.cos(perpAngle) * gap2,
+          y: startY + Math.sin(perpAngle) * gap2,
+          angle: angle + (Math.random() - 0.5) * 0.015,
           speed: speed * (0.94 + Math.random() * 0.08),
-          len: len * (0.74 + Math.random() * 0.16),
-          colorIdx: twinColor,
+          len: len * (0.76 + Math.random() * 0.14),
+          colorIdx: colors[1],
           fromShower,
-          thickness: thickness * 0.80,
+          thickness: thickness * 0.82,
           lifeMs: lifeMs * 0.94
         });
-      }, delayMs);
-
-      // Rare Vivid Trio Evolution! (6% of normal Vivid twins, 8% of Meteor Shower twins)
-      const trioChance = vivid ? (fromShower ? 0.08 : 0.06) : 0;
-      if (trioChance > 0 && Math.random() < trioChance) {
-        // Place the 3rd companion symmetrically on the opposite flank to form a graceful V-echelon!
-        const gap3 = (20 + Math.random() * 18) * (-sideSign);
-        // Guarantee >= 2 colors (0% monochrome) and ~67.2% (>= 50%) full tri-color (Gold + Violet + Blue)!
-        let trioColor;
-        if (twinColor !== mainColor) {
-          if (Math.random() < 0.82) {
-            trioColor = [0, 1, 2].find((c) => c !== mainColor && c !== twinColor) ?? pickDifferentMeteorColor(mainColor);
-          } else {
-            trioColor = Math.random() < 0.5 ? mainColor : twinColor;
-          }
-        } else {
-          // First two matched — force a different 3rd color so Trio ALWAYS has at least 2 colors!
-          trioColor = pickDifferentMeteorColor(mainColor);
-        }
-        const delayMs3 = delayMs + 75 + Math.random() * 75;
+      }, delay2);
+      if (isTrio) {
+        const gap3 = (20 + Math.random() * 16) * (-sideSign);
         setTimeout(() => {
           if (destroyed || !shouldAnimate()) return;
           pushSingleMeteor(performance.now(), {
             x: startX + Math.cos(perpAngle) * gap3,
             y: startY + Math.sin(perpAngle) * gap3,
-            angle: angle + (Math.random() - 0.5) * 0.018,
+            angle: angle + (Math.random() - 0.5) * 0.016,
             speed: speed * (0.90 + Math.random() * 0.10),
-            len: len * (0.64 + Math.random() * 0.16),
-            colorIdx: trioColor,
+            len: len * (0.66 + Math.random() * 0.14),
+            colorIdx: colors[2],
             fromShower,
-            thickness: thickness * 0.72,
+            thickness: thickness * 0.74,
             lifeMs: lifeMs * 0.90
           });
-        }, delayMs3);
+        }, delay2 + 70 + Math.random() * 70);
       }
+    }
+  }
+
+  // Rare Starburst Spectacle: 7-Star Sweeping V-Echelon Cascade (Gold leader + interleaved tri-color flanks)
+  function spawnSevenStarCascade(now) {
+    lastSevenStarAt = now;
+    const leadX = (0.44 + Math.random() * 0.24) * w;
+    const leadY = (0.04 + Math.random() * 0.14) * h;
+    const angle = Math.PI * (0.74 + (Math.random() - 0.5) * 0.024);
+    const perp = angle + Math.PI / 2;
+    const baseSpeed = 13.8 + Math.random() * 2.4;
+    const baseLen = 195 + Math.random() * 45;
+    // Center lead (Gold) + 3 symmetric flank pairs (Violet, Blue, Gold)
+    const formation = [
+      { rank: 0, side: 0,  colorIdx: 1, delay: 0,   scale: 1.24 },
+      { rank: 1, side: -1, colorIdx: 2, delay: 52,  scale: 1.02 },
+      { rank: 1, side: 1,  colorIdx: 0, delay: 62,  scale: 1.02 },
+      { rank: 2, side: -1, colorIdx: 0, delay: 108, scale: 0.90 },
+      { rank: 2, side: 1,  colorIdx: 1, delay: 118, scale: 0.90 },
+      { rank: 3, side: -1, colorIdx: 1, delay: 165, scale: 0.80 },
+      { rank: 3, side: 1,  colorIdx: 2, delay: 175, scale: 0.80 }
+    ];
+    for (const slot of formation) {
+      const offset = slot.rank * 27 * slot.side;
+      const sx = leadX + Math.cos(perp) * offset;
+      const sy = leadY + Math.sin(perp) * offset;
+      const fire = () => {
+        if (destroyed || !shouldAnimate() || prefs.mode !== 'starburst') return;
+        pushSingleMeteor(performance.now(), {
+          x: sx,
+          y: sy,
+          angle: angle + (Math.random() - 0.5) * 0.012,
+          speed: baseSpeed * (1 - slot.rank * 0.03),
+          len: baseLen * slot.scale,
+          colorIdx: slot.colorIdx,
+          fromShower: true,
+          thickness: 1.12 * slot.scale,
+          lifeMs: 840 + Math.random() * 140
+        });
+      };
+      if (slot.delay === 0) fire();
+      else setTimeout(fire, slot.delay);
+    }
+  }
+
+  // Grand Comet Showcase (Supports concurrent multi-comet launches: clicking again spawns another trailing comet!)
+  function spawnGrandComet(now) {
+    if (w <= 0 || h <= 0) return;
+    // Soft cap at 6 concurrent giant comets so rapid clicks look epic without choking GPU
+    if (grandComets.length >= 6) grandComets.shift();
+    // Start high upper-right-center sky, arc gracefully down to lower-left open sky!
+    // In Showcase mode, lock impact into the clean corridor BETWEEN left sidebar right edge & chat composer left edge!
+    let x1;
+    let y1;
+    let x0;
+    if (recordWhiteout) {
+      let sbRight = 0.125 * w;
+      try {
+        for (const sb of document.querySelectorAll('[data-agy-star-sidebar], .bg-sidebar, aside')) {
+          if (sb.closest('[data-agy-star-ui]')) continue;
+          const r = sb.getBoundingClientRect();
+          if (r.left <= 24 && r.width >= 140 && r.width <= 420 && r.height > h * 0.50) {
+            sbRight = Math.max(sbRight, r.right + 10);
+          }
+        }
+      } catch (_) {}
+      let compLeft = Math.max(sbRight + 110, 0.255 * w);
+      try {
+        const comp = document.querySelector('.surface-composer');
+        if (comp) {
+          const cr = comp.getBoundingClientRect();
+          if (cr.width > 200 && cr.left > sbRight + 30) {
+            compLeft = cr.left - 14;
+          }
+        }
+      } catch (_) {}
+      const span = compLeft - sbRight;
+      if (span >= 56) {
+        // Gently shifted further left inside the corridor (18%–46%) to give generous breathing room from composer!
+        x1 = sbRight + span * (0.18 + Math.random() * 0.28);
+      } else {
+        x1 = (0.15 + Math.random() * 0.04) * w;
+      }
+      y1 = (0.76 + Math.random() * 0.06) * h;
+      x0 = Math.min(0.66 * w, x1 + (0.40 + Math.random() * 0.07) * w);
+    } else {
+      x0 = (0.62 + Math.random() * 0.11) * w;
+      x1 = (0.19 + Math.random() * 0.13) * w;
+      y1 = (0.80 + Math.random() * 0.07) * h;
+    }
+    const y0 = -0.04 * h;
+    // Slight celestial curvature bowing gently upward-left
+    const cx = (x0 + x1) * 0.5 - (0.045 + Math.random() * 0.025) * w;
+    const cy = (y0 + y1) * 0.5 - (0.070 + Math.random() * 0.030) * h;
+
+    grandComets.push({
+      x0, y0, cx, cy, x1, y1,
+      bornAt: now,
+      // Showcase mode (recordWhiteout) uses ultra-punchy ~1.40s dive (-0.05s faster!); regular Starburst uses ~1.94s
+      durMs: recordWhiteout ? (1350 + Math.random() * 100) : (1870 + Math.random() * 135),
+      trail: [],
+      x: x0,
+      y: y0,
+      vx: -1,
+      vy: 1
+    });
+    nextCometAt = now + 13500 + Math.random() * 4500;
+  }
+
+  function triggerCometImpact(ix, iy, now) {
+    const refSpan = Math.max(w, h);
+    const minSpan = Math.min(w, h);
+
+    // 1. Triple-Layer Epic Starlight Shockwave Rings (Incandescent White Core + High-Energy Violet + Majestic Gold)
+    burstShockwaves.push(
+      { x: ix, y: iy, bornAt: now,       durMs: 820,  maxR: refSpan * 0.30, color: 'white',  lineW: 7.2 },
+      { x: ix, y: iy, bornAt: now + 50,  durMs: 1220, maxR: refSpan * 0.52, color: 'violet', lineW: 5.6 },
+      { x: ix, y: iy, bornAt: now + 125, durMs: 1480, maxR: refSpan * 0.68, color: 'gold',   lineW: 3.6 }
+    );
+    if (burstShockwaves.length > 18) burstShockwaves.splice(0, burstShockwaves.length - 18);
+
+    // 2. Supernova Central Impact Core + 12 Radial Starburst Rays + Subtle Canvas-Only Impact Tremor
+    const rays = [];
+    for (let r = 0; r < 12; r++) {
+      const baseAngle = (r / 12) * Math.PI * 2 + (Math.random() - 0.5) * 0.16;
+      const isMajor = (r % 3 === 0);
+      rays.push({
+        angle: baseAngle,
+        len: (isMajor ? (0.34 + Math.random() * 0.14) : (0.17 + Math.random() * 0.12)) * minSpan,
+        width: isMajor ? (10 + Math.random() * 6) : (4.5 + Math.random() * 3.5),
+        isGold: r % 2 === 1
+      });
+    }
+    impactGlows.push({
+      x: ix,
+      y: iy,
+      bornAt: now,
+      durMs: 1380,
+      maxR: minSpan * 0.58,
+      rays
+    });
+    if (impactGlows.length > 6) impactGlows.shift();
+
+    // 3. Showcase Flash Transition:
+    //    - 'full': 100% pure-white full-screen hold (420ms) for Scene A transition cut
+    //    - 'soft': gentle short ethereal bloom (~56% peak) for Scene B meteor-shower climax without hiding the star burst!
+    if (showcaseMode === 'full') {
+      whiteoutFlash = {
+        x: ix,
+        y: iy,
+        bornAt: now,
+        riseMs: 150,
+        holdMs: 420,
+        fadeMs: 760,
+        kind: 'full'
+      };
+    } else if (showcaseMode === 'soft') {
+      whiteoutFlash = {
+        x: ix,
+        y: iy,
+        bornAt: now,
+        riseMs: 110,
+        holdMs: 65,
+        fadeMs: 430,
+        kind: 'soft'
+      };
+    }
+
+    // 4. Epic Antigravity Starburst Scatter: 114 shards normal, +20% (137 shards) in Showcase mode!
+    const shardCount = recordWhiteout ? 137 : 114;
+    const streakQuota = recordWhiteout ? 43 : 36;
+    for (let i = 0; i < shardCount; i++) {
+      const isStreak = i < streakQuota;
+      const sectorRoll = Math.random();
+      const goDownFan = sectorRoll < 0.25;                     // 25% downward & bottom-left spherical burst
+      const goLowRightGap = !goDownFan && sectorRoll < 0.33;   // Delicate 8% (~9 stars) sealing the low-right horizontal gap (-11 deg to +18 deg)!
+      const goRightFan = !goDownFan && !goLowRightGap && sectorRoll < 0.67; // 34% upper-right -> right (50% boost)
+      // Remaining 33% -> upward / upper-left (+5% upward boost)
+
+      let fanAngle;
+      if (goDownFan) {
+        // Covers lower-right (+18 deg) -> straight down (+90 deg) -> lower-left (+174 deg)
+        fanAngle = Math.PI * (0.10 + Math.random() * 0.87);
+      } else if (goLowRightGap) {
+        // Subtle horizontal-rightward fill with minimal vertical component (-11 deg to +18 deg)
+        fanAngle = Math.PI * (-0.06 + Math.random() * 0.16);
+      } else if (goRightFan) {
+        fanAngle = -Math.PI * 0.44 + Math.random() * Math.PI * 0.40;
+      } else {
+        fanAngle = -Math.PI * 0.90 + Math.random() * Math.PI * 0.48;
+      }
+
+      const baseSpd = isStreak
+        ? (8.5 + Math.random() * 14.5)
+        : (3.9 + Math.random() * 11.3);
+      const vxBoost = goLowRightGap ? 0.96 : (goRightFan ? 1.17 : (goDownFan ? 0.82 : 1.0));
+      const vyBoost = goLowRightGap ? 0.68 : (goDownFan ? 0.72 : (goRightFan ? 0.99 : 1.05));
+
+      let kind; // 'streak' | 'prism4' | 'prism5' | 'spark'
+      if (isStreak) {
+        kind = 'streak';
+      } else {
+        const kRoll = Math.random();
+        if (kRoll < 0.45) kind = 'prism4';
+        else if (kRoll < 0.66) kind = 'prism5';
+        else kind = 'spark';
+      }
+
+      const baseDrag = isStreak ? (0.935 + Math.random() * 0.022) : (0.946 + Math.random() * 0.022);
+      burstShards.push({
+        x: ix + (Math.random() - 0.5) * 20,
+        y: iy + (Math.random() - 0.5) * 16,
+        vx: Math.cos(fanAngle) * baseSpd * vxBoost,
+        vy: Math.sin(fanAngle) * baseSpd * vyBoost,
+        dragX: Math.min(0.973, baseDrag + (goRightFan ? 0.0075 : (goLowRightGap ? 0.004 : 0.0015))),
+        dragY: goDownFan ? Math.max(0.92, baseDrag - 0.012) : baseDrag,
+        // +15% faster antigravity & lateral drift velocity!
+        antiGravity: (goLowRightGap
+          ? (isStreak ? 0.014 : 0.032)
+          : (isStreak ? (0.021 + Math.random() * 0.024) : (0.049 + Math.random() * 0.053))) * 1.15,
+        driftX: (goRightFan ? (0.011 + Math.random() * 0.018) : (goLowRightGap ? (0.008 + Math.random() * 0.012) : ((Math.random() - 0.50) * 0.024))) * 1.15,
+        kind,
+        style4: pick4PointStyle(),
+        themeIdx: Math.floor(Math.random() * 3),
+        colorIdx: pickMeteorColorIdx(),
+        size: isStreak
+          ? (19 + Math.random() * 29)
+          : (kind === 'spark' ? (9 + Math.random() * 15) : (22 + Math.random() * 23)), // +10% initial presence!
+        rot: Math.random() * Math.PI * 2,
+        rotSpd: (Math.random() - 0.5) * 0.055,
+        bornAt: now,
+        lifeMs: isStreak ? (1200 + Math.random() * 780) : (2950 + Math.random() * 1650)
+      });
+    }
+    if (burstShards.length > 520) burstShards.splice(0, burstShards.length - 520);
+  }
+
+  function renderStarburstEffects(now, dt, isDark) {
+    // Subtle Canvas-only micro-tremor during the first 220ms of any active impact (pure visual punch, zero UI jitter!)
+    let shakeX = 0;
+    let shakeY = 0;
+    for (let k = 0; k < impactGlows.length; k++) {
+      const shAge = now - impactGlows[k].bornAt;
+      if (shAge >= 0 && shAge < 220) {
+        const mag = 5.2 * Math.pow(1 - shAge / 220, 1.8);
+        shakeX += (Math.random() - 0.5) * 2 * mag;
+        shakeY += (Math.random() - 0.5) * 2 * mag;
+      }
+    }
+    shakeX = Math.max(-7, Math.min(7, shakeX));
+    shakeY = Math.max(-7, Math.min(7, shakeY));
+    ctx.save();
+    if (shakeX !== 0 || shakeY !== 0) ctx.translate(shakeX, shakeY);
+
+    // A. Update & draw Comet Embers (dense sparkling golden-violet-blue stardust wake)
+    for (let i = cometEmbers.length - 1; i >= 0; i--) {
+      const em = cometEmbers[i];
+      const age = Math.max(0, now - em.bornAt);
+      if (age >= em.lifeMs) {
+        cometEmbers.splice(i, 1);
+        continue;
+      }
+      em.x += em.vx * dt;
+      em.y += em.vy * dt;
+      em.vx *= Math.pow(0.97, dt);
+      em.vy = em.vy * Math.pow(0.97, dt) - 0.018 * dt;
+      const prog = Math.min(1, age / em.lifeMs);
+      const alpha = (1 - prog) * em.maxAlpha * (0.60 + 0.40 * Math.sin(now * 0.018 + em.phase));
+      ctx.fillStyle = em.tone === 0
+        ? (isDark ? `rgba(255, 228, 156, ${alpha.toFixed(3)})` : `rgba(232, 178, 72, ${alpha.toFixed(3)})`)
+        : (em.tone === 1
+            ? (isDark ? `rgba(182, 228, 255, ${alpha.toFixed(3)})` : `rgba(116, 178, 250, ${alpha.toFixed(3)})`)
+            : (isDark ? `rgba(216, 176, 255, ${alpha.toFixed(3)})` : `rgba(154, 118, 246, ${alpha.toFixed(3)})`));
+      ctx.beginPath();
+      ctx.arc(em.x, em.y, em.r * (1 - prog * 0.40), 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // B. Update & draw ALL active Grand Comets (Concurrent Multi-Comet Queue! Clamped non-negative elapsed prevents NaN crash!)
+    for (let ci = grandComets.length - 1; ci >= 0; ci--) {
+      const c = grandComets[ci];
+      const elapsed = Math.max(0, now - c.bornAt);
+      const rawT = Math.min(1, Math.max(0, elapsed / c.durMs));
+      // Dramatic accelerating dive curve into lower-left impact!
+      const t = Math.pow(rawT, 1.35);
+      const inv = 1 - t;
+      const nx = inv * inv * c.x0 + 2 * inv * t * c.cx + t * t * c.x1;
+      const ny = inv * inv * c.y0 + 2 * inv * t * c.cy + t * t * c.y1;
+      const dvx = nx - c.x;
+      const dvy = ny - c.y;
+      if (Math.hypot(dvx, dvy) > 0.2) {
+        c.vx = dvx;
+        c.vy = dvy;
+      }
+      c.x = nx;
+      c.y = ny;
+      c.trail.unshift({ x: nx, y: ny });
+      if (c.trail.length > 34) c.trail.pop();
+
+      const spd = Math.hypot(c.vx, c.vy) || 1;
+      const ux = c.vx / spd;
+      const uy = c.vy / spd;
+      const px = -uy;
+      const py = ux;
+
+      // Shed rich glowing stardust embers along the wide comet wake (throttled smoothly when multiple comets fly!)
+      const emberBurst = grandComets.length > 2 ? 4 : 7;
+      for (let k = 0; k < emberBurst; k++) {
+        const back = 12 + Math.random() * 95;
+        const spread = (Math.random() - 0.5) * 42;
+        const tr = Math.random();
+        cometEmbers.push({
+          x: nx - ux * back + px * spread,
+          y: ny - uy * back + py * spread,
+          vx: -ux * (0.5 + Math.random() * 1.6) + px * (Math.random() - 0.5) * 1.1,
+          vy: -uy * (0.5 + Math.random() * 1.6) + py * (Math.random() - 0.5) * 1.1,
+          r: 1.5 + Math.random() * 3.1,
+          tone: tr < 0.50 ? 0 : (tr < 0.80 ? 1 : 2),
+          maxAlpha: 0.92,
+          phase: Math.random() * 6.28,
+          bornAt: now,
+          lifeMs: 650 + Math.random() * 880
+        });
+      }
+      if (cometEmbers.length > 320) cometEmbers.splice(0, cometEmbers.length - 320);
+
+      const fadeIn = Math.min(1, rawT / 0.09);
+      const scaleK = Math.min(1.32, Math.max(0.88, w / 1400));
+      const tailLen = (460 + 280 * t) * scaleK;
+      const headAngle = Math.atan2(uy, ux);
+
+      // Helper: subtle front-wider / back-narrower tapered straight ribbon (no stiff equal-width fluorescent tube!)
+      const fillTaperedTail = (x0, y0, x1, y1, rStart, rEnd, style) => {
+        const dx = x1 - x0;
+        const dy = y1 - y0;
+        const len = Math.hypot(dx, dy) || 1;
+        const nxT = -dy / len;
+        const nyT = dx / len;
+        const ang = Math.atan2(dy, dx);
+        ctx.fillStyle = style;
+        ctx.beginPath();
+        ctx.arc(x0, y0, rStart, ang + Math.PI / 2, ang + Math.PI * 1.5, false);
+        ctx.lineTo(x1 + nxT * rEnd, y1 + nyT * rEnd);
+        ctx.arc(x1, y1, rEnd, ang - Math.PI / 2, ang + Math.PI / 2, false);
+        ctx.closePath();
+        ctx.fill();
+      };
+
+      // Helper: subtle front-wider / back-narrower tapered curved ribbon along a quadratic Bezier!
+      const fillTaperedQuadTail = (x0, y0, qx, qy, x1, y1, rStart, rEnd, style) => {
+        const steps = 14;
+        const leftPts = [];
+        const rightPts = [];
+        for (let s = 0; s <= steps; s++) {
+          const u = s / steps;
+          const mu = 1 - u;
+          const bx = mu * mu * x0 + 2 * mu * u * qx + u * u * x1;
+          const by = mu * mu * y0 + 2 * mu * u * qy + u * u * y1;
+          const tx = 2 * mu * (qx - x0) + 2 * u * (x1 - qx);
+          const ty = 2 * mu * (qy - y0) + 2 * u * (y1 - qy);
+          const tLen = Math.hypot(tx, ty) || 1;
+          const nxQ = -ty / tLen;
+          const nyQ = tx / tLen;
+          // Gentle, organic slight taper (front 100% -> back ~41%)
+          const rad = rStart + (rEnd - rStart) * Math.pow(u, 0.85);
+          leftPts.push([bx + nxQ * rad, by + nyQ * rad]);
+          rightPts.push([bx - nxQ * rad, by - nyQ * rad]);
+        }
+        ctx.fillStyle = style;
+        ctx.beginPath();
+        ctx.moveTo(leftPts[0][0], leftPts[0][1]);
+        for (let s = 1; s <= steps; s++) ctx.lineTo(leftPts[s][0], leftPts[s][1]);
+        for (let s = steps; s >= 0; s--) ctx.lineTo(rightPts[s][0], rightPts[s][1]);
+        ctx.closePath();
+        ctx.fill();
+      };
+
+      // 1. Primary Giant Ion Tail (4-layer soft-feathered front-wider -> back-narrower plasma ribbon, ZERO harsh edges!)
+      const ionX = nx - ux * tailLen;
+      const ionY = ny - uy * tailLen;
+      ctx.save();
+
+      // 1a. Outer atmospheric mist veil (feathers the polygon silhouette seamlessly into the night sky)
+      const ionMist = ctx.createLinearGradient(nx, ny, ionX, ionY);
+      ionMist.addColorStop(0, isDark ? `rgba(154, 206, 255, ${(0.20 * fadeIn).toFixed(3)})` : `rgba(116, 174, 252, ${(0.16 * fadeIn).toFixed(3)})`);
+      ionMist.addColorStop(0.40, isDark ? `rgba(170, 122, 255, ${(0.12 * fadeIn).toFixed(3)})` : `rgba(144, 108, 246, ${(0.10 * fadeIn).toFixed(3)})`);
+      ionMist.addColorStop(1, 'rgba(146, 112, 246, 0)');
+      const mistR0 = (34 + 13 * t) * scaleK;
+      fillTaperedTail(nx, ny, ionX, ionY, mistR0, mistR0 * 0.60, ionMist);
+
+      // 1b. Main luminous violet-blue plasma ribbon
+      const ionAura = ctx.createLinearGradient(nx, ny, ionX, ionY);
+      ionAura.addColorStop(0, isDark ? `rgba(174, 224, 255, ${(0.42 * fadeIn).toFixed(3)})` : `rgba(116, 178, 252, ${(0.36 * fadeIn).toFixed(3)})`);
+      ionAura.addColorStop(0.38, isDark ? `rgba(182, 134, 255, ${(0.28 * fadeIn).toFixed(3)})` : `rgba(146, 110, 246, ${(0.23 * fadeIn).toFixed(3)})`);
+      ionAura.addColorStop(1, 'rgba(146, 112, 246, 0)');
+      const auraR0 = (22.5 + 9.5 * t) * scaleK;
+      fillTaperedTail(nx, ny, ionX, ionY, auraR0, auraR0 * 0.56, ionAura);
+
+      // 1c. High-energy inner ion beam
+      const ionMid = ctx.createLinearGradient(nx, ny, ionX, ionY);
+      ionMid.addColorStop(0, isDark ? `rgba(218, 244, 255, ${(0.78 * fadeIn).toFixed(3)})` : `rgba(154, 206, 255, ${(0.70 * fadeIn).toFixed(3)})`);
+      ionMid.addColorStop(0.42, isDark ? `rgba(200, 158, 255, ${(0.46 * fadeIn).toFixed(3)})` : `rgba(164, 130, 248, ${(0.40 * fadeIn).toFixed(3)})`);
+      ionMid.addColorStop(1, 'rgba(180, 150, 255, 0)');
+      const midR0 = (10.2 + 4.4 * t) * scaleK;
+      fillTaperedTail(nx, ny, ionX, ionY, midR0, midR0 * 0.50, ionMid);
+
+      // 1d. Incandescent white spine core
+      const ionCore = ctx.createLinearGradient(nx, ny, ionX, ionY);
+      ionCore.addColorStop(0, `rgba(255, 255, 255, ${(0.98 * fadeIn).toFixed(3)})`);
+      ionCore.addColorStop(0.28, isDark ? `rgba(226, 246, 255, ${(0.86 * fadeIn).toFixed(3)})` : `rgba(192, 226, 255, ${(0.80 * fadeIn).toFixed(3)})`);
+      ionCore.addColorStop(0.70, isDark ? `rgba(210, 178, 255, ${(0.32 * fadeIn).toFixed(3)})` : `rgba(176, 144, 250, ${(0.26 * fadeIn).toFixed(3)})`);
+      ionCore.addColorStop(1, 'rgba(200, 170, 255, 0)');
+      const coreR0 = (4.8 + 2.1 * t) * scaleK;
+      fillTaperedTail(nx, ny, ionX, ionY, coreR0, coreR0 * 0.40, ionCore);
+
+      // 2. Secondary Sweeping Dust Tail (2-layer soft-feathered curved champagne-gold veil!)
+      const dustAngle = Math.atan2(-uy, -ux) + 0.19;
+      const dustLen = tailLen * 0.84;
+      const dustX = nx + Math.cos(dustAngle) * dustLen;
+      const dustY = ny + Math.sin(dustAngle) * dustLen;
+      const dustQx = (nx + dustX) * 0.5 - px * 28;
+      const dustQy = (ny + dustY) * 0.5 - py * 28;
+
+      const dustSoft = ctx.createLinearGradient(nx, ny, dustX, dustY);
+      dustSoft.addColorStop(0, isDark ? `rgba(255, 232, 172, ${(0.24 * fadeIn).toFixed(3)})` : `rgba(234, 184, 86, ${(0.20 * fadeIn).toFixed(3)})`);
+      dustSoft.addColorStop(0.45, isDark ? `rgba(248, 192, 154, ${(0.12 * fadeIn).toFixed(3)})` : `rgba(226, 168, 118, ${(0.10 * fadeIn).toFixed(3)})`);
+      dustSoft.addColorStop(1, 'rgba(248, 194, 152, 0)');
+      const dustR0 = (9.8 + 4.6 * t) * scaleK;
+      fillTaperedQuadTail(nx, ny, dustQx, dustQy, dustX, dustY, dustR0 * 1.65, dustR0 * 0.90, dustSoft);
+
+      const dustGrad = ctx.createLinearGradient(nx, ny, dustX, dustY);
+      dustGrad.addColorStop(0, isDark ? `rgba(255, 238, 186, ${(0.56 * fadeIn).toFixed(3)})` : `rgba(234, 184, 86, ${(0.48 * fadeIn).toFixed(3)})`);
+      dustGrad.addColorStop(0.42, isDark ? `rgba(250, 196, 158, ${(0.26 * fadeIn).toFixed(3)})` : `rgba(226, 168, 118, ${(0.22 * fadeIn).toFixed(3)})`);
+      dustGrad.addColorStop(1, 'rgba(248, 194, 152, 0)');
+      fillTaperedQuadTail(nx, ny, dustQx, dustQy, dustX, dustY, dustR0, dustR0 * 0.54, dustGrad);
+
+      // 3. Cinema-Scale +48% Enlarged Teardrop Comet Nucleus + Dedicated Tight Luminous Halo Ring!
+      ctx.save();
+      ctx.translate(nx, ny);
+      ctx.rotate(headAngle);
+
+      // 3a. Broad outer celestial coma haze
+      ctx.save();
+      ctx.scale(1.32, 0.98);
+      const outerComaR = (108 + 46 * t) * scaleK;
+      const outerComa = ctx.createRadialGradient(-8 * scaleK, 0, 0, -8 * scaleK, 0, outerComaR);
+      outerComa.addColorStop(0, `rgba(255, 255, 255, ${(0.92 * fadeIn).toFixed(3)})`);
+      outerComa.addColorStop(0.22, isDark ? `rgba(206, 238, 255, ${(0.64 * fadeIn).toFixed(3)})` : `rgba(168, 212, 255, ${(0.56 * fadeIn).toFixed(3)})`);
+      outerComa.addColorStop(0.52, isDark ? `rgba(182, 138, 255, ${(0.28 * fadeIn).toFixed(3)})` : `rgba(150, 112, 246, ${(0.23 * fadeIn).toFixed(3)})`);
+      outerComa.addColorStop(1, 'rgba(182, 138, 255, 0)');
+      ctx.fillStyle = outerComa;
+      ctx.beginPath();
+      ctx.arc(-8 * scaleK, 0, outerComaR, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      // 3b. Dedicated Tight Optical Halo Ring around the Star Core (delicate glowing atmospheric corona!)
+      const haloR = (46 + 18 * t) * scaleK;
+      const coreHalo = ctx.createRadialGradient(0, 0, 0, 0, 0, haloR);
+      coreHalo.addColorStop(0, `rgba(255, 255, 255, ${(0.96 * fadeIn).toFixed(3)})`);
+      coreHalo.addColorStop(0.36, isDark ? `rgba(222, 246, 255, ${(0.80 * fadeIn).toFixed(3)})` : `rgba(186, 224, 255, ${(0.72 * fadeIn).toFixed(3)})`);
+      coreHalo.addColorStop(0.60, isDark ? `rgba(184, 228, 255, ${(0.42 * fadeIn).toFixed(3)})` : `rgba(146, 198, 255, ${(0.36 * fadeIn).toFixed(3)})`);
+      // Subtle luminous optical ring shimmer at ~74% radius before fading smoothly to zero
+      coreHalo.addColorStop(0.74, isDark ? `rgba(224, 196, 255, ${(0.34 * fadeIn).toFixed(3)})` : `rgba(178, 148, 252, ${(0.28 * fadeIn).toFixed(3)})`);
+      coreHalo.addColorStop(0.88, isDark ? `rgba(186, 152, 255, ${(0.12 * fadeIn).toFixed(3)})` : `rgba(156, 122, 248, ${(0.10 * fadeIn).toFixed(3)})`);
+      coreHalo.addColorStop(1, 'rgba(186, 152, 255, 0)');
+      ctx.fillStyle = coreHalo;
+      ctx.beginPath();
+      ctx.arc(0, 0, haloR, 0, Math.PI * 2);
+      ctx.fill();
+
+      // 3c. Enlarged (+48%) Streamlined Teardrop Incandescent Star Core (no detached bracket line!)
+      const nFront = (22.5 + 9.5 * t) * scaleK;
+      const nBack = (74 + 34 * t) * scaleK;
+      const nHalfW = (14.2 + 6.0 * t) * scaleK;
+      const nucGrad = ctx.createLinearGradient(nFront, 0, -nBack, 0);
+      nucGrad.addColorStop(0, `rgba(255, 255, 255, ${(1.0 * fadeIn).toFixed(3)})`);
+      nucGrad.addColorStop(0.34, `rgba(244, 252, 255, ${(0.98 * fadeIn).toFixed(3)})`);
+      nucGrad.addColorStop(0.70, isDark ? `rgba(202, 232, 255, ${(0.52 * fadeIn).toFixed(3)})` : `rgba(164, 206, 255, ${(0.44 * fadeIn).toFixed(3)})`);
+      nucGrad.addColorStop(1, 'rgba(196, 224, 255, 0)');
+      ctx.fillStyle = nucGrad;
+      ctx.beginPath();
+      ctx.moveTo(nFront, 0);
+      ctx.quadraticCurveTo(nFront * 0.58, -nHalfW, -nBack, 0);
+      ctx.quadraticCurveTo(nFront * 0.58, nHalfW, nFront, 0);
+      ctx.closePath();
+      ctx.fill();
+
+      // Inner pure-white incandescent core hot-spot
+      const hotR = (11.5 + 4.8 * t) * scaleK;
+      const hotSpot = ctx.createRadialGradient(3 * scaleK, 0, 0, 3 * scaleK, 0, hotR);
+      hotSpot.addColorStop(0, `rgba(255, 255, 255, ${(1.0 * fadeIn).toFixed(3)})`);
+      hotSpot.addColorStop(0.55, `rgba(255, 254, 248, ${(0.90 * fadeIn).toFixed(3)})`);
+      hotSpot.addColorStop(1, 'rgba(255, 255, 255, 0)');
+      ctx.fillStyle = hotSpot;
+      ctx.beginPath();
+      ctx.arc(3 * scaleK, 0, hotR, 0, Math.PI * 2);
+      ctx.fill();
+
+      // 3d. 4 Delicate Fragmenting Companion Micro-Nuclei trailing closely off the enlarged comet flanks
+      const companions = [
+        { bx: -34, by: -16.5, r: 3.1, p: 0.4 },
+        { bx: -50, by: 14.0,  r: 2.6, p: 1.9 },
+        { bx: -68, by: -10.5, r: 2.1, p: 3.3 },
+        { bx: -26, by: 19.5,  r: 2.3, p: 4.7 }
+      ];
+      for (let m = 0; m < companions.length; m++) {
+        const cp = companions[m];
+        const tw = 0.62 + 0.38 * Math.sin(now * 0.022 + cp.p);
+        const cxP = cp.bx * scaleK;
+        const cyP = cp.by * scaleK;
+        const cr = cp.r * (0.9 + 0.35 * t) * scaleK;
+        const cg = ctx.createRadialGradient(cxP, cyP, 0, cxP, cyP, cr * 2.4);
+        cg.addColorStop(0, `rgba(255, 252, 242, ${(0.96 * tw * fadeIn).toFixed(3)})`);
+        cg.addColorStop(0.45, `rgba(220, 238, 255, ${(0.45 * tw * fadeIn).toFixed(3)})`);
+        cg.addColorStop(1, 'rgba(220, 238, 255, 0)');
+        ctx.fillStyle = cg;
+        ctx.beginPath();
+        ctx.arc(cxP, cyP, cr * 2.4, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+
+      // 4. True 2D Radially-Feathered Cinema Anamorphic Lens Flare (left wing 70%, right wing 78%, seamless at core!)
+      const flareR = (240 + 135 * t) * scaleK;
+      const drawAsymFlare = (radius, yScale, makeGrad) => {
+        // Right half (78% reach)
+        ctx.save();
+        ctx.translate(nx, ny);
+        ctx.beginPath();
+        ctx.rect(0, -radius * yScale - 2, radius * 0.78 + 4, radius * yScale * 2 + 4);
+        ctx.clip();
+        ctx.scale(0.78, yScale);
+        ctx.fillStyle = makeGrad(radius);
+        ctx.beginPath();
+        ctx.arc(0, 0, radius, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+
+        // Left half (70% reach -> additional -5% shorter!)
+        ctx.save();
+        ctx.translate(nx, ny);
+        ctx.beginPath();
+        ctx.rect(-radius * 0.70 - 4, -radius * yScale - 2, radius * 0.70 + 4, radius * yScale * 2 + 4);
+        ctx.clip();
+        ctx.scale(0.70, yScale);
+        ctx.fillStyle = makeGrad(radius);
+        ctx.beginPath();
+        ctx.arc(0, 0, radius, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      };
+
+      // 4a. Soft wide atmospheric horizontal glow bloom
+      drawAsymFlare(flareR, 0.075, (r) => {
+        const g = ctx.createRadialGradient(0, 0, 0, 0, 0, r);
+        g.addColorStop(0, `rgba(255, 255, 255, ${(0.62 * fadeIn).toFixed(3)})`);
+        g.addColorStop(0.24, isDark ? `rgba(186, 228, 255, ${(0.42 * fadeIn).toFixed(3)})` : `rgba(144, 198, 252, ${(0.34 * fadeIn).toFixed(3)})`);
+        g.addColorStop(0.58, isDark ? `rgba(196, 162, 255, ${(0.16 * fadeIn).toFixed(3)})` : `rgba(160, 126, 248, ${(0.12 * fadeIn).toFixed(3)})`);
+        g.addColorStop(1, 'rgba(196, 158, 255, 0)');
+        return g;
+      });
+
+      // 4b. Silk-fine incandescent optical core filament (also 100% radially feathered!)
+      drawAsymFlare(flareR * 0.82, 0.022, (r) => {
+        const g = ctx.createRadialGradient(0, 0, 0, 0, 0, r);
+        g.addColorStop(0, `rgba(255, 255, 255, ${(0.96 * fadeIn).toFixed(3)})`);
+        g.addColorStop(0.32, isDark ? `rgba(218, 242, 255, ${(0.62 * fadeIn).toFixed(3)})` : `rgba(176, 216, 255, ${(0.52 * fadeIn).toFixed(3)})`);
+        g.addColorStop(0.72, isDark ? `rgba(202, 174, 255, ${(0.18 * fadeIn).toFixed(3)})` : `rgba(166, 134, 248, ${(0.14 * fadeIn).toFixed(3)})`);
+        g.addColorStop(1, 'rgba(202, 174, 255, 0)');
+        return g;
+      });
+
+      // 5. 8 Silky Radially-Feathered Asymmetric Optical Diffraction Spikes (zero harsh polygon edges!)
+      ctx.save();
+      ctx.translate(nx, ny);
+      const glintTilt = headAngle + 0.36 + Math.sin(now * 0.004) * 0.05;
+      const spikes = [
+        { ang: glintTilt,                    len: (120 + 56 * t) * scaleK, ratio: 0.032, gold: false, a: 0.86 },
+        { ang: glintTilt + Math.PI / 2,      len: (94 + 44 * t) * scaleK,  ratio: 0.030, gold: false, a: 0.76 },
+        { ang: glintTilt + Math.PI / 4,      len: (64 + 30 * t) * scaleK,  ratio: 0.034, gold: true,  a: 0.62 },
+        { ang: glintTilt + Math.PI * 3 / 4,  len: (56 + 26 * t) * scaleK,  ratio: 0.034, gold: true,  a: 0.56 }
+      ];
+      for (let si = 0; si < spikes.length; si++) {
+        const spk = spikes[si];
+        ctx.save();
+        ctx.rotate(spk.ang);
+        ctx.scale(1.0, spk.ratio);
+        const edgeRgb = spk.gold ? '255, 224, 156' : '188, 226, 255';
+        const sg = ctx.createRadialGradient(0, 0, 0, 0, 0, spk.len);
+        sg.addColorStop(0, `rgba(255, 255, 255, ${(spk.a * fadeIn).toFixed(3)})`);
+        sg.addColorStop(0.32, `rgba(${edgeRgb}, ${(spk.a * 0.55 * fadeIn).toFixed(3)})`);
+        sg.addColorStop(0.72, `rgba(${edgeRgb}, ${(spk.a * 0.14 * fadeIn).toFixed(3)})`);
+        sg.addColorStop(1, `rgba(${edgeRgb}, 0)`);
+        ctx.fillStyle = sg;
+        ctx.beginPath();
+        ctx.arc(0, 0, spk.len, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+      ctx.restore();
+      ctx.restore();
+
+      if (rawT >= 1) {
+        triggerCometImpact(nx, ny, now);
+        grandComets.splice(ci, 1);
+      }
+    }
+
+    // C. Supernova Central Impact Cores + 12 Radial Starburst Light Rays (Concurrent Multi-Impact!)
+    for (let gi = impactGlows.length - 1; gi >= 0; gi--) {
+      const ig = impactGlows[gi];
+      const age = Math.max(0, now - ig.bornAt);
+      if (age >= ig.durMs) {
+        impactGlows.splice(gi, 1);
+        continue;
+      }
+      const prog = Math.min(1, age / ig.durMs);
+      const env = prog < 0.12 ? prog / 0.12 : Math.pow(1 - (prog - 0.12) / 0.88, 1.45);
+      const r = Math.max(1, ig.maxR * (0.24 + 0.76 * Math.pow(prog, 0.45)));
+
+      // 1. Massive glowing supernova core sphere
+      const g = ctx.createRadialGradient(ig.x, ig.y, 0, ig.x, ig.y, r);
+      g.addColorStop(0, `rgba(255, 255, 252, ${(0.98 * env).toFixed(3)})`);
+      g.addColorStop(0.18, `rgba(255, 242, 212, ${(0.82 * env).toFixed(3)})`);
+      g.addColorStop(0.42, isDark ? `rgba(208, 172, 255, ${(0.54 * env).toFixed(3)})` : `rgba(164, 128, 248, ${(0.46 * env).toFixed(3)})`);
+      g.addColorStop(0.72, isDark ? `rgba(136, 206, 255, ${(0.24 * env).toFixed(3)})` : `rgba(110, 176, 250, ${(0.20 * env).toFixed(3)})`);
+      g.addColorStop(1, 'rgba(136, 206, 255, 0)');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(ig.x, ig.y, r, 0, Math.PI * 2);
+      ctx.fill();
+
+      // 2. 12 explosive radial starburst light beams shooting out from ground zero!
+      if (ig.rays && prog < 0.78) {
+        const rayProg = Math.min(1, Math.max(0, prog / 0.78));
+        const rayEnv = rayProg < 0.15 ? rayProg / 0.15 : Math.pow(1 - (rayProg - 0.15) / 0.85, 1.6);
+        const rayGrow = 0.25 + 0.85 * Math.pow(rayProg, 0.35);
+        ctx.save();
+        ctx.translate(ig.x, ig.y);
+        for (let ri = 0; ri < ig.rays.length; ri++) {
+          const ray = ig.rays[ri];
+          const rLen = Math.max(1, ray.len * rayGrow);
+          const rW = ray.width * (1 - rayProg * 0.55);
+          ctx.save();
+          ctx.rotate(ray.angle);
+          const rg = ctx.createLinearGradient(0, 0, rLen, 0);
+          rg.addColorStop(0, `rgba(255, 255, 255, ${(0.92 * rayEnv).toFixed(3)})`);
+          rg.addColorStop(0.35, ray.isGold
+            ? (isDark ? `rgba(255, 224, 152, ${(0.52 * rayEnv).toFixed(3)})` : `rgba(232, 178, 76, ${(0.44 * rayEnv).toFixed(3)})`)
+            : (isDark ? `rgba(198, 178, 255, ${(0.54 * rayEnv).toFixed(3)})` : `rgba(148, 120, 246, ${(0.44 * rayEnv).toFixed(3)})`));
+          rg.addColorStop(1, 'rgba(200, 180, 255, 0)');
+          ctx.fillStyle = rg;
+          ctx.beginPath();
+          ctx.moveTo(0, -rW * 0.55);
+          ctx.lineTo(rLen, 0);
+          ctx.lineTo(0, rW * 0.55);
+          ctx.closePath();
+          ctx.fill();
+          ctx.restore();
+        }
+        ctx.restore();
+      }
+    }
+
+    // D. Triple-Layer Concentric Starlight Shockwave Rings
+    for (let i = burstShockwaves.length - 1; i >= 0; i--) {
+      const sw = burstShockwaves[i];
+      const age = now - sw.bornAt;
+      if (age < 0) continue;
+      if (age >= sw.durMs) {
+        burstShockwaves.splice(i, 1);
+        continue;
+      }
+      const prog = age / sw.durMs;
+      const easeOut = 1 - Math.pow(1 - prog, 2.9);
+      const r = 18 + sw.maxR * easeOut;
+      const alpha = Math.pow(1 - prog, 1.55) * (sw.color === 'white' ? 0.92 : (sw.color === 'violet' ? 0.84 : 0.74));
+      ctx.save();
+      const baseStroke = sw.color === 'white'
+        ? `rgba(255, 252, 245, ${alpha.toFixed(3)})`
+        : (sw.color === 'gold'
+            ? (isDark ? `rgba(255, 224, 148, ${alpha.toFixed(3)})` : `rgba(228, 174, 72, ${alpha.toFixed(3)})`)
+            : (isDark ? `rgba(202, 172, 255, ${alpha.toFixed(3)})` : `rgba(142, 108, 242, ${alpha.toFixed(3)})`));
+
+      // Soft outer halo ring
+      ctx.strokeStyle = sw.color === 'gold'
+        ? `rgba(255, 218, 138, ${(alpha * 0.34).toFixed(3)})`
+        : `rgba(196, 174, 255, ${(alpha * 0.36).toFixed(3)})`;
+      ctx.lineWidth = Math.max(1.5, sw.lineW * 3.0 * (1 - prog * 0.6));
+      ctx.beginPath();
+      ctx.arc(sw.x, sw.y, r, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Crisp main shockwave ring
+      ctx.strokeStyle = baseStroke;
+      ctx.lineWidth = Math.max(0.9, sw.lineW * (1 - prog * 0.65));
+      ctx.beginPath();
+      ctx.arc(sw.x, sw.y, r, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // E. Epic Antigravity Starburst Shards (fast firework spark-streaks + giant prism stars rising in antigravity!)
+    const skyBank = isDark ? SPRITE_CACHE.skyStarsDark : SPRITE_CACHE.skyStarsLight;
+    for (let i = burstShards.length - 1; i >= 0; i--) {
+      const sh = burstShards[i];
+      const age = Math.max(0, now - sh.bornAt);
+      if (age >= sh.lifeMs) {
+        burstShards.splice(i, 1);
+        continue;
+      }
+      const prog = Math.min(1, age / sh.lifeMs);
+      const dragPowX = Math.pow(sh.dragX || 0.955, dt);
+      const dragPowY = Math.pow(sh.dragY || 0.95, dt);
+      sh.vx = sh.vx * dragPowX + sh.driftX * dt;
+      const lift = prog > 0.19 ? sh.antiGravity * Math.min(1, (prog - 0.19) / 0.26) : 0;
+      sh.vy = sh.vy * dragPowY - lift * dt;
+      sh.x += sh.vx * dt;
+      sh.y += sh.vy * dt;
+      sh.rot += sh.rotSpd * dt;
+
+      // Starburst strict character purity: keep prism 4/5-point stars & shards strictly off the character body with soft edge feathering!
+      if (isOnCharacterBody(sh.x, sh.y) || sh.x >= w * 0.65) continue;
+      const rightFeather = sh.x > w * 0.58 ? Math.max(0, (w * 0.65 - sh.x) / (w * 0.07)) : 1;
+
+      // Restore crisp original burst-to-fade duration while keeping +10% brighter initial bloom!
+      const fade = prog < 0.06
+        ? prog / 0.06
+        : Math.pow(1 - (prog - 0.06) / 0.94, 1.32);
+      const twinkle = 0.78 + 0.22 * Math.sin(now * 0.014 + i * 1.7);
+      const alpha = Math.min(1, fade * twinkle * rightFeather * 1.0);
+      if (alpha < 0.015) continue;
+
+      if (sh.kind === 'streak') {
+        // Blazing high-velocity firework spark streak with tapered tail!
+        const spd = Math.hypot(sh.vx, sh.vy) || 0.01;
+        const tailL = Math.min(sh.size * 2.4, spd * 4.4) * (1 - prog * 0.55);
+        const tx = sh.x - (sh.vx / spd) * tailL;
+        const ty = sh.y - (sh.vy / spd) * tailL;
+        const grad = ctx.createLinearGradient(sh.x, sh.y, tx, ty);
+        grad.addColorStop(0, `rgba(255, 255, 255, ${alpha.toFixed(3)})`);
+        grad.addColorStop(0.40, sh.colorIdx === 1
+          ? (isDark ? `rgba(255, 220, 134, ${(alpha * 0.85).toFixed(3)})` : `rgba(232, 176, 68, ${(alpha * 0.80).toFixed(3)})`)
+          : (sh.colorIdx === 2
+              ? (isDark ? `rgba(206, 162, 255, ${(alpha * 0.85).toFixed(3)})` : `rgba(148, 112, 246, ${(alpha * 0.80).toFixed(3)})`)
+              : (isDark ? `rgba(156, 220, 255, ${(alpha * 0.85).toFixed(3)})` : `rgba(98, 168, 250, ${(alpha * 0.80).toFixed(3)})`)));
+        grad.addColorStop(1, 'rgba(200, 180, 255, 0)');
+        ctx.save();
+        ctx.strokeStyle = grad;
+        ctx.lineWidth = Math.max(1.2, 3.2 * (1 - prog * 0.55));
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(sh.x, sh.y);
+        ctx.lineTo(tx, ty);
+        ctx.stroke();
+        ctx.restore();
+        continue;
+      }
+
+      const sz = sh.size * (0.82 + 0.36 * (1 - prog * 0.36));
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.translate(sh.x, sh.y);
+      // Subtle luminous halo boost ONLY during initial bloom (+10% initial presence without stretching total fade time!)
+      if (prog < 0.24) {
+        const haloAlpha = (1 - prog / 0.24) * 0.26 * alpha;
+        const haloSp = sh.colorIdx === 1 ? skyBank.yellow[0] : skyBank.white[0];
+        ctx.save();
+        ctx.globalAlpha = haloAlpha;
+        ctx.drawImage(haloSp, -sz * 0.82, -sz * 0.82, sz * 1.64, sz * 1.64);
+        ctx.restore();
+      }
+      if (sh.kind === 'prism4') {
+        ctx.rotate(sh.rot);
+        const sp = sh.style4 === 'white'
+          ? SPRITE_CACHE.prism4White
+          : (sh.style4 === 'blue' ? SPRITE_CACHE.prism4Blue : SPRITE_CACHE.prism4Violet);
+        ctx.drawImage(sp, -sz / 2, -sz / 2, sz, sz);
+      } else if (sh.kind === 'prism5') {
+        ctx.rotate(sh.rot);
+        const sp = SPRITE_CACHE.prism5[sh.themeIdx % SPRITE_CACHE.prism5.length];
+        ctx.drawImage(sp, -sz / 2, -sz / 2, sz, sz);
+      } else {
+        const sp = sh.colorIdx === 1 ? skyBank.yellow[1] : skyBank.white[1];
+        ctx.drawImage(sp, -sz, -sz, sz * 2, sz * 2);
+      }
+      ctx.restore();
+    }
+
+    ctx.restore(); // End impact tremor transform before full-screen whiteout!
+
+    // F. Top-Most Transition Overlay:
+    //    - 'full': 100% pure white covering Logo, Slogan, Composer & Pet cleanly
+    //    - 'soft': delicate, short ethereal radiance bloom (~56% peak) letting the emerging starburst shards shine through!
+    if (whiteoutFlash) {
+      const wf = whiteoutFlash;
+      const age = Math.max(0, now - wf.bornAt);
+      const total = wf.riseMs + wf.holdMs + wf.fadeMs;
+      if (age >= total) {
+        whiteoutFlash = null;
+        hideWhiteoutOverlay();
+      } else {
+        const el = ensureWhiteoutOverlay();
+        if (el) {
+          const isSoft = wf.kind === 'soft';
+          const ox = Math.round(wf.x);
+          const oy = Math.round(wf.y);
+          let a = 0;
+          if (age < wf.riseMs) {
+            const rp = age / wf.riseMs;
+            a = Math.pow(rp, isSoft ? 0.65 : 0.58) * (isSoft ? 0.56 : 1.0);
+            const pct = Math.round((isSoft ? 18 : 28) + rp * (isSoft ? 62 : 92));
+            el.style.background = isSoft
+              ? `radial-gradient(circle at ${ox}px ${oy}px, rgba(255,254,250,0.96) 0%, rgba(246,240,255,0.78) ${pct}%, rgba(236,228,255,0.42) 100%)`
+              : `radial-gradient(circle at ${ox}px ${oy}px, #ffffff 0%, #ffffff ${pct}%, rgba(255,255,255,${(0.75 + 0.25 * rp).toFixed(3)}) 100%)`;
+          } else if (age < wf.riseMs + wf.holdMs) {
+            a = isSoft ? 0.56 : 1.0;
+            el.style.background = isSoft
+              ? `radial-gradient(circle at ${ox}px ${oy}px, rgba(255,254,250,0.95) 0%, rgba(246,240,255,0.76) 55%, rgba(236,228,255,0.44) 100%)`
+              : '#ffffff';
+          } else {
+            const fp = (age - wf.riseMs - wf.holdMs) / wf.fadeMs;
+            a = Math.pow(1 - fp, isSoft ? 1.45 : 1.55) * (isSoft ? 0.56 : 1.0);
+            el.style.background = isSoft
+              ? `radial-gradient(circle at ${ox}px ${oy}px, rgba(255,254,250,0.92) 0%, rgba(246,240,255,0.72) 55%, rgba(236,228,255,0.38) 100%)`
+              : '#ffffff';
+          }
+          el.style.display = 'block';
+          el.style.opacity = a.toFixed(3);
+        }
+      }
+    } else if (whiteoutEl && whiteoutEl.style.display !== 'none') {
+      hideWhiteoutOverlay();
     }
   }
 
@@ -1263,7 +2364,7 @@
     const jewels = profile.nativeJewels;
     if (!jewels || !jewels.length) return;
 
-    const vivid = prefs.mode === 'vivid';
+    const vivid = prefs.mode === 'vivid' || prefs.mode === 'starburst';
     for (let i = 0; i < jewels.length; i++) {
       const j = jewels[i];
       // Very gentle slow breathing sheen contained strictly within the jewel's own radius
@@ -1397,15 +2498,18 @@
     }
     lastIsB = isB;
 
-    const vivid = prefs.mode === 'vivid';
+    const starburst = prefs.mode === 'starburst';
+    const vivid = prefs.mode === 'vivid' || starburst;
     const metrics = getCoverMetrics();
     const glintSprites = isDark ? SPRITE_CACHE.glintsDark : SPRITE_CACHE.glintsLight;
     const petalSprites = isDark ? SPRITE_CACHE.petalsDark : SPRITE_CACHE.petalsLight;
     const dustPal = isDark ? DUST_DARK : DUST_LIGHT;
 
-    // Update Vivid-mode random Meteor Shower (1–3 min interval, 12–25s duration)
+    // Update Meteor Shower: Starburst = continuous shower; Vivid = random 1–3 min shower (12–25s)
     let showerIntensity = 0;
-    if (vivid) {
+    if (starburst) {
+      showerIntensity = 1.0;
+    } else if (vivid) {
       if (!showerActive && now >= nextShowerAt) {
         startMeteorShower(now);
       }
@@ -1555,7 +2659,7 @@
       js.x += js.vx * dt;
       js.y += js.vy * dt;
       js.rot += js.rotSpd * dt;
-      if (isOnCharacterFace(js.x, js.y)) continue;
+      if (starburst ? (isOnCharacterBody(js.x, js.y) || js.x >= w * 0.64) : isOnCharacterFace(js.x, js.y)) continue;
 
       const prog = elapsed / js.period;
       const env = Math.sin(prog * Math.PI);
@@ -1611,16 +2715,34 @@
       lp.x += lp.vx * dt;
       lp.y += lp.vy * dt;
       lp.rot += lp.rotSpd * dt;
-      if (lp.y > h + 30 || lp.x < -30) {
+      if (lp.zone === 'char') {
+        if (lp.y > h + 30 || lp.x < w * 0.60) {
+          lilyPetals[i] = makeLilyPetal(false, 'char');
+          continue;
+        }
+      } else if (lp.zone === 'left') {
+        if (lp.y > h + 30 || lp.x < -30) {
+          lilyPetals[i] = makeLilyPetal(false, 'left');
+          continue;
+        }
+      } else if (lp.y > h + 30 || lp.x < -30) {
         lilyPetals[i] = makeLilyPetal(false);
         continue;
       }
-      if (isOnCharacterFace(lp.x, lp.y)) continue;
+      if (lp.zone === 'char' ? isOnCharacterEyes(lp.x, lp.y) : isOnCharacterFace(lp.x, lp.y)) continue;
+
+      let zoneFade = 1;
+      if (lp.zone === 'char' && lp.x < w * 0.66) {
+        zoneFade = Math.max(0, (lp.x - w * 0.60) / (w * 0.06));
+      } else if (lp.zone === 'left' && lp.x > w * 0.61) {
+        zoneFade = Math.max(0, (w * 0.66 - lp.x) / (w * 0.05));
+      }
+      if (zoneFade < 0.02) continue;
 
       const flip = 0.44 + 0.56 * Math.abs(Math.cos(now * lp.flipFreq + lp.flipPhase));
       const sprite = petalSprites[lp.spriteIdx % petalSprites.length];
       ctx.save();
-      ctx.globalAlpha = lp.alpha;
+      ctx.globalAlpha = lp.alpha * zoneFade;
       ctx.translate(lp.x, lp.y);
       ctx.rotate(lp.rot);
       ctx.scale(flip, 1);
@@ -1628,8 +2750,23 @@
       ctx.restore();
     }
 
-    // 7. Shooting Stars (55% Gold / 25% Violet / 20% Blue + Gemini Twins + Vivid +15% faster + 1–3 min Shower!)
-    if (vivid && showerActive && showerIntensity > 0.05) {
+    // 7. Shooting Stars (55% Gold / 25% Violet / 20% Blue + Gemini Twins + Trio + Starburst 7-Star Cascade!)
+    if (starburst) {
+      if (now >= nextShowerMeteorAt) {
+        const sevenCooldown = recordWhiteout ? 14000 : 18000;
+        if (now - lastSevenStarAt > sevenCooldown && Math.random() < 0.045) {
+          spawnSevenStarCascade(now);
+          nextShowerMeteorAt = now + (recordWhiteout ? 620 : 900);
+        } else {
+          spawnShootingStar(now, true, true);
+          // Showcase overdrive: +80% then +18% meteor density (interval -> 101–197ms!)
+          nextShowerMeteorAt = now + (recordWhiteout ? (101 + Math.random() * 96) : (215 + Math.random() * 205));
+        }
+      }
+      if (grandComets.length === 0 && now >= nextCometAt) {
+        spawnGrandComet(now);
+      }
+    } else if (vivid && showerActive && showerIntensity > 0.05) {
       if (now >= nextShowerMeteorAt) {
         spawnShootingStar(now, true, true);
         const baseGap = 235 + Math.random() * 295;
@@ -1640,21 +2777,18 @@
       nextMeteorAt = now + (vivid ? 2520 + Math.random() * 1870 : 5400 + Math.random() * 3400);
     }
 
+    const skyBank = isDark ? SPRITE_CACHE.skyStarsDark : SPRITE_CACHE.skyStarsLight;
     for (let i = shootingStars.length - 1; i >= 0; i--) {
       const m = shootingStars[i];
-      const age = now - m.bornAt;
+      const age = Math.max(0, now - m.bornAt);
       if (age >= m.lifeMs) {
         shootingStars.splice(i, 1);
         continue;
       }
-      m.x += m.vx * dt;
-      m.y += m.vy * dt;
-      const prog = age / m.lifeMs;
-      const env = prog < 0.16 ? prog / 0.16 : Math.max(0, 1 - (prog - 0.16) / 0.84);
+
+      const prog = Math.min(1, age / m.lifeMs);
+      const env = prog < 0.14 ? prog / 0.14 : Math.max(0, 1 - (prog - 0.14) / 0.86);
       const alpha = env * (m.fromShower ? 0.96 : (vivid ? 0.92 : 0.82));
-      const spd = Math.hypot(m.vx, m.vy) || 1;
-      const tx = m.x - (m.vx / spd) * m.len;
-      const ty = m.y - (m.vy / spd) * m.len;
 
       let midColor;
       let endColor;
@@ -1672,37 +2806,109 @@
         endColor = isDark ? 'rgba(128, 184, 255, ' : 'rgba(146, 196, 255, ';
       }
 
-      const mgGlow = ctx.createLinearGradient(m.x, m.y, tx, ty);
-      mgGlow.addColorStop(0, `${midColor}${(alpha * 0.48).toFixed(3)})`);
-      mgGlow.addColorStop(0.55, `${endColor}${(alpha * 0.18).toFixed(3)})`);
-      mgGlow.addColorStop(1, `${endColor}0)`);
-      ctx.strokeStyle = mgGlow;
-      ctx.lineWidth = (vivid ? 4.0 : 3.0) * m.thickness;
-      ctx.lineCap = 'round';
-      ctx.beginPath();
-      ctx.moveTo(m.x, m.y);
-      ctx.lineTo(tx, ty);
-      ctx.stroke();
+      if (m.orbitRadius > 0) {
+        // 3D Helical Intertwining Ribbon Trail (analytical high-resolution sampling -> silky DNA/braid helix!)
+        const head = evalMeteorPos(m, age);
+        m.x = head.x;
+        m.y = head.y;
+        const tailSpanMs = Math.min(age, m.len / Math.max(0.25, m.speedPxPerMs) * 1.18);
+        const segs = 18;
+        if (tailSpanMs > 4) {
+          const pts = [];
+          for (let s = 0; s <= segs; s++) {
+            const frac = s / segs;
+            pts.push(evalMeteorPos(m, Math.max(0, age - frac * tailSpanMs)));
+          }
+          ctx.save();
+          ctx.lineCap = 'round';
+          ctx.lineJoin = 'round';
+          // Draw tail from far end toward bright head so front loops layer cleanly
+          for (let s = segs - 1; s >= 0; s--) {
+            const p0 = pts[s];
+            const p1 = pts[s + 1];
+            const frac = s / segs; // 0 = head, 1 = tail end
+            const taper = Math.pow(1 - frac, 1.45);
+            const depthFactor = 0.80 + 0.24 * p0.depth; // Brighter/bolder when orbiting in front!
+            const segAlpha = alpha * taper * depthFactor;
+            if (segAlpha < 0.015) continue;
 
-      const mgCore = ctx.createLinearGradient(m.x, m.y, tx, ty);
-      mgCore.addColorStop(0, `rgba(255, 255, 255, ${alpha.toFixed(3)})`);
-      mgCore.addColorStop(0.42, `${midColor}${(alpha * 0.72).toFixed(3)})`);
-      mgCore.addColorStop(1, `${endColor}0)`);
-      ctx.strokeStyle = mgCore;
-      ctx.lineWidth = (vivid ? 1.6 : 1.25) * m.thickness;
-      ctx.beginPath();
-      ctx.moveTo(m.x, m.y);
-      ctx.lineTo(tx, ty);
-      ctx.stroke();
+            // Soft luminous outer helical veil
+            ctx.strokeStyle = `${midColor}${(segAlpha * 0.46).toFixed(3)})`;
+            ctx.lineWidth = Math.max(0.6, (vivid ? 4.4 : 3.4) * m.thickness * (0.35 + 0.65 * taper) * (0.88 + 0.16 * p0.depth));
+            ctx.beginPath();
+            ctx.moveTo(p0.x, p0.y);
+            ctx.lineTo(p1.x, p1.y);
+            ctx.stroke();
 
-      const skyBank = isDark ? SPRITE_CACHE.skyStarsDark : SPRITE_CACHE.skyStarsLight;
-      const headSprite = m.colorIdx === 1 ? skyBank.yellow[2] : skyBank.white[2];
-      const headSz = (vivid ? 28 : 22) * m.thickness;
-      ctx.save();
-      ctx.globalAlpha = alpha;
-      ctx.translate(m.x, m.y);
-      ctx.drawImage(headSprite, -headSz / 2, -headSz / 2, headSz, headSz);
-      ctx.restore();
+            // Crisp incandescent inner helix core
+            ctx.strokeStyle = frac < 0.36
+              ? `rgba(255, 255, 255, ${(segAlpha * 0.96).toFixed(3)})`
+              : `${midColor}${(segAlpha * 0.78).toFixed(3)})`;
+            ctx.lineWidth = Math.max(0.4, (vivid ? 1.8 : 1.4) * m.thickness * (0.30 + 0.70 * taper));
+            ctx.beginPath();
+            ctx.moveTo(p0.x, p0.y);
+            ctx.lineTo(p1.x, p1.y);
+            ctx.stroke();
+          }
+          ctx.restore();
+        }
+
+        const headSprite = m.colorIdx === 1 ? skyBank.yellow[2] : skyBank.white[2];
+        const depthScale = 0.86 + 0.22 * head.depth;
+        const headSz = (vivid ? 29 : 23) * m.thickness * depthScale;
+        ctx.save();
+        ctx.globalAlpha = Math.min(1, alpha * (0.82 + 0.20 * head.depth));
+        ctx.translate(m.x, m.y);
+        ctx.drawImage(headSprite, -headSz / 2, -headSz / 2, headSz, headSz);
+        ctx.restore();
+      } else {
+        // Classic straight shooting star (single meteors & 7-Star V-echelon)
+        const cur = evalMeteorPos(m, age);
+        m.x = cur.x;
+        m.y = cur.y;
+        const tx = m.x - m.ux * m.len;
+        const ty = m.y - m.uy * m.len;
+
+        const mgGlow = ctx.createLinearGradient(m.x, m.y, tx, ty);
+        mgGlow.addColorStop(0, `${midColor}${(alpha * 0.48).toFixed(3)})`);
+        mgGlow.addColorStop(0.55, `${endColor}${(alpha * 0.18).toFixed(3)})`);
+        mgGlow.addColorStop(1, `${endColor}0)`);
+        ctx.strokeStyle = mgGlow;
+        ctx.lineWidth = (vivid ? 4.0 : 3.0) * m.thickness;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(m.x, m.y);
+        ctx.lineTo(tx, ty);
+        ctx.stroke();
+
+        const mgCore = ctx.createLinearGradient(m.x, m.y, tx, ty);
+        mgCore.addColorStop(0, `rgba(255, 255, 255, ${alpha.toFixed(3)})`);
+        mgCore.addColorStop(0.42, `${midColor}${(alpha * 0.72).toFixed(3)})`);
+        mgCore.addColorStop(1, `${endColor}0)`);
+        ctx.strokeStyle = mgCore;
+        ctx.lineWidth = (vivid ? 1.6 : 1.25) * m.thickness;
+        ctx.beginPath();
+        ctx.moveTo(m.x, m.y);
+        ctx.lineTo(tx, ty);
+        ctx.stroke();
+
+        const headSprite = m.colorIdx === 1 ? skyBank.yellow[2] : skyBank.white[2];
+        const headSz = (vivid ? 28 : 22) * m.thickness;
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        ctx.translate(m.x, m.y);
+        ctx.drawImage(headSprite, -headSz / 2, -headSz / 2, headSz, headSz);
+        ctx.restore();
+      }
+    }
+
+    // 8. Starburst Showcase Layer: Concurrent Grand Comets + Embers + Shockwaves + Antigravity Shards + Optional Recording Whiteout
+    if (starburst || grandComets.length || burstShards.length || burstShockwaves.length || cometEmbers.length || impactGlows.length || whiteoutFlash) {
+      try {
+        renderStarburstEffects(now, dt, isDark);
+      } catch (_) {
+        try { ctx.restore(); } catch (__) {}
+      }
     }
 
     rafId = requestAnimationFrame(renderFrame);
@@ -1732,11 +2938,58 @@
   }
 
   function setMode(nextMode) {
-    if (!['soft', 'vivid', 'off'].includes(nextMode)) return;
+    if (!['soft', 'vivid', 'starburst', 'off'].includes(nextMode)) return;
     prefs.mode = nextMode;
+    if (nextMode !== 'starburst') {
+      showcaseMode = 'off';
+      recordWhiteout = false;
+      grandComets = [];
+      cometEmbers = [];
+      burstShockwaves = [];
+      burstShards = [];
+      impactGlows = [];
+      whiteoutFlash = null;
+      hideWhiteoutOverlay();
+    }
     savePrefs(prefs);
     if (prefs.mode !== 'off' && w > 0 && h > 0) initEntities();
     syncState();
+  }
+
+  function setShowcaseMode(nextMode) {
+    const normalized = ['off', 'full', 'soft'].includes(nextMode)
+      ? nextMode
+      : (nextMode ? 'full' : 'off');
+    const prevActive = recordWhiteout;
+    showcaseMode = normalized;
+    recordWhiteout = showcaseMode !== 'off';
+    if (!recordWhiteout) {
+      whiteoutFlash = null;
+      hideWhiteoutOverlay();
+    }
+    // Seamlessly boost/restore global star & petal counts when entering/leaving Showcase without interrupting comets!
+    if (prevActive !== recordWhiteout && prefs.mode === 'starburst' && w > 0 && h > 0) {
+      syncAmbientEntities();
+    }
+    broadcastState();
+  }
+
+  function setRecordWhiteout(enabled) {
+    setShowcaseMode(enabled ? 'full' : 'off');
+  }
+
+  function triggerCometNow() {
+    if (prefs.mode !== 'starburst') {
+      setMode('starburst');
+    }
+    spawnGrandComet(performance.now());
+  }
+
+  function triggerSevenStarNow() {
+    if (prefs.mode !== 'starburst') {
+      setMode('starburst');
+    }
+    spawnSevenStarCascade(performance.now());
   }
 
   function onVisibility() {
@@ -1767,11 +3020,19 @@
     if (d.action === 'set-mode' && d.mode) {
       setMode(d.mode);
     } else if (d.action === 'query') {
-      window.dispatchEvent(new CustomEvent('agy-star-motion-state', { detail: { mode: prefs.mode } }));
+      broadcastState();
     } else if (d.action === 'sync') {
       syncState();
     } else if (d.action === 'trigger-shower' && prefs.mode === 'vivid') {
       startMeteorShower(performance.now());
+    } else if (d.action === 'trigger-comet') {
+      triggerCometNow();
+    } else if (d.action === 'trigger-seven') {
+      triggerSevenStarNow();
+    } else if (d.action === 'set-showcase') {
+      setShowcaseMode(d.mode);
+    } else if (d.action === 'set-whiteout') {
+      setRecordWhiteout(d.enabled);
     }
   }
 
@@ -1786,6 +3047,7 @@
     window.removeEventListener('agy-star-motion-command', onCommand);
     canvas?.remove();
     sheenCanvas?.remove();
+    whiteoutEl?.remove();
     delete window[STATE_KEY];
   }
 
@@ -1802,7 +3064,7 @@
 
     syncState();
     retryTimer = setInterval(syncState, 1600);
-    window.dispatchEvent(new CustomEvent('agy-star-motion-state', { detail: { mode: prefs.mode } }));
+    broadcastState();
   }
 
   window[STATE_KEY] = {
@@ -1811,6 +3073,9 @@
     destroy,
     setMode,
     getMode: () => prefs.mode,
+    setRecordWhiteout,
+    triggerComet: triggerCometNow,
+    triggerSevenStar: triggerSevenStarNow,
     triggerMeteorShower: () => {
       if (prefs.mode === 'vivid') startMeteorShower(performance.now());
     }

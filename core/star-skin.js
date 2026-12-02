@@ -5,46 +5,73 @@
   if (!Array.isArray(WALLPAPERS) || WALLPAPERS.length === 0) return;
   if (location.protocol === 'plugin:') return;
 
-  const STATE_KEY = '__agyStarSkinRuntimeV14_9';
+  const STATE_KEY = '__agyStarSkinRuntimeV15_8';
   const PREF_KEY = 'agyStarSkinPrefsV4';
-  for (const oldKey of ['__agyStarSkinRuntimeV1', '__agyStarSkinRuntimeV2', '__agyStarSkinRuntimeV3', '__agyStarSkinRuntimeV4', '__agyStarSkinRuntimeV5', '__agyStarSkinRuntimeV6', '__agyStarSkinRuntimeV7', '__agyStarSkinRuntimeV8', '__agyStarSkinRuntimeV9', '__agyStarSkinRuntimeV10', '__agyStarSkinRuntimeV11', '__agyStarSkinRuntimeV12', '__agyStarSkinRuntimeV13', '__agyStarSkinRuntimeV14', '__agyStarSkinRuntimeV14_1', '__agyStarSkinRuntimeV14_2', '__agyStarSkinRuntimeV14_3', '__agyStarSkinRuntimeV14_4', '__agyStarSkinRuntimeV14_5', '__agyStarSkinRuntimeV14_6', '__agyStarSkinRuntimeV14_7', '__agyStarSkinRuntimeV14_8']) {
+  for (const oldKey of ['__agyStarSkinRuntimeV1', '__agyStarSkinRuntimeV2', '__agyStarSkinRuntimeV3', '__agyStarSkinRuntimeV4', '__agyStarSkinRuntimeV5', '__agyStarSkinRuntimeV6', '__agyStarSkinRuntimeV7', '__agyStarSkinRuntimeV8', '__agyStarSkinRuntimeV9', '__agyStarSkinRuntimeV10', '__agyStarSkinRuntimeV11', '__agyStarSkinRuntimeV12', '__agyStarSkinRuntimeV13', '__agyStarSkinRuntimeV14', '__agyStarSkinRuntimeV14_1', '__agyStarSkinRuntimeV14_2', '__agyStarSkinRuntimeV14_3', '__agyStarSkinRuntimeV14_4', '__agyStarSkinRuntimeV14_5', '__agyStarSkinRuntimeV14_6', '__agyStarSkinRuntimeV14_7', '__agyStarSkinRuntimeV14_8', '__agyStarSkinRuntimeV14_9', '__agyStarSkinRuntimeV15_0', '__agyStarSkinRuntimeV15_1', '__agyStarSkinRuntimeV15_2', '__agyStarSkinRuntimeV15_3', '__agyStarSkinRuntimeV15_4', '__agyStarSkinRuntimeV15_5', '__agyStarSkinRuntimeV15_6', '__agyStarSkinRuntimeV15_7']) {
     try { window[oldKey]?.destroy?.(); } catch (_) {}
   }
   if (window[STATE_KEY]?.installed && window[STATE_KEY]?.doc === document) return;
   try { window[STATE_KEY]?.destroy?.(); } catch (_) {}
 
   const DEFAULT_PREFS = {
-    wallpaperId: 'a-light', // Default: 浅紫星海（推荐）!
+    wallpaperId: 'auto',    // First-run only: adapts to current app tone; once user picks any wallpaper, strictly remembers last selection!
     outputMode: 'glass',    // 'glass' (DSH per-line/paragraph bubbles) | 'transparent' (full glassless)
     opacity: 90,            // wallpaper opacity 15..100
     glassScale: 100,        // multiplier 40..200
     sloganMode: 'auto'      // 'auto' (live quota) | 'photo'
   };
 
+  // Starlight Celestial Almanac (v0.2 · 8-State Quota & Service Dictionary)
   const QUOTA_SLOGANS = [
-    { min: 80, label: '80%+', text: '星光就绪，今天想构建些什么？' },
-    { min: 50, label: '50-79%', text: '星轨正明，前路皆可驰骋' },
-    { min: 20, label: '20-49%', text: '星河未央，灵感仍在巡航' },
-    { min: 1,  label: '1-19%', text: '星辉尚存，尚可逆流而上' },
-    { min: 0,  label: '0%', text: '长夜无星，唯有静待天明' }
+    { key: 'unlimited', min: Infinity, label: '无限',   text: '星河蔽日，星芒耀彻九霄' },
+    { key: 'high',      min: 80,       label: '80%+',   text: '星光就绪，今天想构建些什么？' },
+    { key: 'mid',       min: 50,       label: '50-79%', text: '星轨正明，前路皆可驰骋' },
+    { key: 'cruise',    min: 20,       label: '20-49%', text: '星河未央，灵感仍在巡航' },
+    { key: 'low',       min: 1,        label: '1-19%',  text: '星辉尚存，尚可逆流而上' },
+    { key: 'short0',    min: 0,        label: '短0%',   text: '长夜无星，唯有静待天明' },
+    { key: 'weekly0',   min: -1,       label: '周0%',   text: '星落琼崖，或有再升之刻' },
+    { key: 'overload',  min: -2,       label: '过载',   text: '繁云遮天，总有散去之时' }
   ];
+  const SLOGAN_BY_KEY = Object.fromEntries(QUOTA_SLOGANS.map((s) => [s.key, s]));
   const SLOGAN_PHOTO = '星穹无界，逸想成真';
   const ALL_SLOGAN_TEXTS = new Set([...QUOTA_SLOGANS.map((s) => s.text), SLOGAN_PHOTO]);
+  const OVERLOAD_RE = /\b(503|service unavailable|model overloaded|server overloaded|temporarily unavailable|under maintenance)\b|(?:服务器过载|服务暂时不可用|系统维护中|算力拥堵)/i;
   const UPSTREAM_GREETING_RE = /^(?:你好(?:[，,]\s*[\s\S]+)?[，,]今天想(?:完成|构建)什么？|嗨[，,]\s*[\s\S]+[，,]今天想构建什么？|欢迎回来(?:[，,]\s*[\s\S]+)?[，。]我们从哪里继续？|很高兴见到你(?:[，,]\s*[\s\S]+)?[，。]接下来做什么？|Hi\s+[\s\S]+?,\s*what can we get done today\?|Hey\s+[\s\S]+?,\s*what should we build today\?|Welcome back[\s\S]*?Where should we pick up\?|Good to see you[\s\S]*?What's next\?)$/i;
   let previewTierIdx = -1; // -1 = live quota, 0..4 = manual preview of each quota tier
   let quotaPollTimer = null;
 
+  function readCookie(name) {
+    try {
+      const m = document.cookie.match(new RegExp('(?:^|;\\s*)' + name + '=([^;]*)'));
+      return m ? decodeURIComponent(m[1]) : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function writeCookie(name, val) {
+    try {
+      document.cookie = `${name}=${encodeURIComponent(val)}; path=/; max-age=31536000; SameSite=Lax`;
+    } catch (_) {}
+  }
+
   function loadPrefs() {
     try {
-      const raw = window.localStorage?.getItem(PREF_KEY);
-      if (!raw) return { ...DEFAULT_PREFS };
-      const parsed = JSON.parse(raw);
+      let best = null;
+      for (const raw of [window.localStorage?.getItem(PREF_KEY), readCookie(PREF_KEY)]) {
+        if (!raw) continue;
+        try {
+          const obj = JSON.parse(raw);
+          if (!best || (Number(obj._ts) || 0) >= (Number(best._ts) || 0)) best = obj;
+        } catch (_) {}
+      }
+      if (!best) return { ...DEFAULT_PREFS };
       return {
-        wallpaperId: typeof parsed.wallpaperId === 'string' ? parsed.wallpaperId : DEFAULT_PREFS.wallpaperId,
-        outputMode: parsed.outputMode === 'transparent' ? 'transparent' : 'glass',
-        opacity: Number.isFinite(Number(parsed.opacity)) ? Math.min(100, Math.max(15, Number(parsed.opacity))) : DEFAULT_PREFS.opacity,
-        glassScale: Number.isFinite(Number(parsed.glassScale)) ? Math.min(200, Math.max(40, Number(parsed.glassScale))) : DEFAULT_PREFS.glassScale,
-        sloganMode: parsed.sloganMode === 'photo' ? 'photo' : 'auto'
+        wallpaperId: typeof best.wallpaperId === 'string' ? best.wallpaperId : DEFAULT_PREFS.wallpaperId,
+        outputMode: best.outputMode === 'transparent' ? 'transparent' : 'glass',
+        opacity: Number.isFinite(Number(best.opacity)) ? Math.min(100, Math.max(15, Number(best.opacity))) : DEFAULT_PREFS.opacity,
+        glassScale: Number.isFinite(Number(best.glassScale)) ? Math.min(200, Math.max(40, Number(best.glassScale))) : DEFAULT_PREFS.glassScale,
+        sloganMode: best.sloganMode === 'photo' ? 'photo' : 'auto'
       };
     } catch (_) {
       return { ...DEFAULT_PREFS };
@@ -52,7 +79,9 @@
   }
 
   function savePrefs(p) {
-    try { window.localStorage?.setItem(PREF_KEY, JSON.stringify(p)); } catch (_) {}
+    const payload = JSON.stringify({ ...p, _ts: Date.now() });
+    try { window.localStorage?.setItem(PREF_KEY, payload); } catch (_) {}
+    writeCookie(PREF_KEY, payload);
   }
 
   let prefs = loadPrefs();
@@ -111,8 +140,9 @@
 
   function getActiveWallpaper() {
     if (prefs.wallpaperId === 'off') return null;
-    if (prefs.wallpaperId === 'auto') {
-      return WALLPAPERS.find((w) => w.id === 'a-light') || WALLPAPERS[0];
+    if (!prefs.wallpaperId || prefs.wallpaperId === 'auto') {
+      const preferDark = detectAppDark();
+      return WALLPAPERS.find((w) => w.id === (preferDark ? 'a-dark' : 'a-light')) || WALLPAPERS[0];
     }
     return WALLPAPERS.find((w) => w.id === prefs.wallpaperId) || WALLPAPERS[0];
   }
@@ -569,6 +599,60 @@
         border-color: rgba(220, 200, 255, 0.75);
         color: #ffffff;
         font-weight: 600;
+      }
+      .agy-sp-btn[data-motion="starburst"].active {
+        background: linear-gradient(135deg, rgba(178, 118, 255, 0.72), rgba(235, 174, 96, 0.58));
+        border-color: rgba(255, 224, 166, 0.85);
+        box-shadow: 0 0 12px rgba(224, 168, 255, 0.32);
+      }
+      .agy-sp-sb-tools {
+        display: none;
+        grid-template-columns: 1fr 1fr 1fr;
+        gap: 5px;
+        margin-top: 2px;
+        padding: 6px;
+        border-radius: 10px;
+        background: linear-gradient(135deg, rgba(142, 102, 232, 0.16), rgba(232, 180, 104, 0.12));
+        border: 1px solid rgba(230, 198, 255, 0.28);
+      }
+      .agy-sp-sb-tools.visible { display: grid; }
+      .agy-sp-sb-tools .agy-sp-btn { font-size: 10.5px; padding: 6px 2px; }
+      .agy-sp-sb-tools .agy-sp-btn[data-sb-act="whiteout"].active {
+        background: linear-gradient(135deg, rgba(255, 248, 235, 0.38), rgba(214, 188, 255, 0.42));
+        border-color: rgba(255, 244, 214, 0.88);
+        color: #ffffff;
+      }
+      .agy-sp-sb-sub {
+        display: none;
+        grid-column: 1 / -1;
+        grid-template-columns: 1fr 1fr;
+        gap: 5px;
+        padding-top: 5px;
+        margin-top: 1px;
+        border-top: 1px dashed rgba(226, 200, 255, 0.22);
+      }
+      .agy-sp-sb-sub.visible { display: grid; }
+      .agy-sp-sb-sub .agy-sp-btn { font-size: 10.5px; padding: 5px 4px; }
+      .agy-sp-sb-sub .agy-sp-btn.active {
+        background: linear-gradient(135deg, rgba(255, 248, 232, 0.34), rgba(188, 152, 255, 0.46));
+        border-color: rgba(255, 238, 198, 0.86);
+        color: #ffffff;
+      }
+
+      /* Antigravity Clean Showcase / Recording Mode:
+       * Keeps iconic centered Antigravity Logo + Slogan + Glass Input + Pet + Starburst Wallpaper,
+       * collapses sidebar (via native toggle button) & hides the 3 suggested prompt lines above the composer!
+       */
+      html.agy-star-showcase [data-agy-showcase-suggest="1"] {
+        opacity: 0 !important;
+        visibility: hidden !important;
+        pointer-events: none !important;
+      }
+      html.agy-star-showcase #agy-star-switcher-wrap:not(.open) #agy-star-switcher-pill {
+        opacity: 0.30;
+      }
+      html.agy-star-showcase #agy-star-switcher-wrap:not(.open) #agy-star-switcher-pill:hover {
+        opacity: 1;
       }
       .agy-sp-row { display: flex; flex-direction: column; gap: 4px; font-size: 11px; color: #cbbcf0; }
       .agy-sp-row-head { display: flex; justify-content: space-between; align-items: center; }
@@ -1142,7 +1226,7 @@
     }
     const prevBtn = uiWrap.querySelector('[data-slogan="preview"]');
     if (prevBtn) {
-      prevBtn.textContent = previewTierIdx >= 0 ? `预览:${QUOTA_SLOGANS[previewTierIdx].label}` : '预览5档';
+      prevBtn.textContent = previewTierIdx >= 0 ? `预览:${QUOTA_SLOGANS[previewTierIdx].label}` : '预览8境';
     }
   }
 
@@ -1154,16 +1238,31 @@
     return null;
   }
 
-  function parseQuotaFraction(q) {
+  function parseQuotaDetail(q) {
     if (!q || typeof q !== 'object') return null;
+    const resetTs = q.resetTime
+      ? (typeof q.resetTime === 'string' ? Date.parse(q.resetTime) : Number(q.resetTime?.seconds || 0) * 1000)
+      : NaN;
+    const waitMs = Number.isFinite(resetTs) ? Math.max(0, resetTs - Date.now()) : 0;
+    const unlimited = Boolean(q.isUnlimited || q.unlimited) ||
+      (typeof q.remainingFraction === 'number' && q.remainingFraction > 1.01);
+    if (unlimited) return { pct: 100, unlimited: true, waitMs: 0 };
     if (typeof q.remainingFraction === 'number' && Number.isFinite(q.remainingFraction)) {
-      return Math.max(0, Math.min(100, Math.round(q.remainingFraction * 100)));
+      return { pct: Math.max(0, Math.min(100, Math.round(q.remainingFraction * 100))), unlimited: false, waitMs };
     }
-    if (q.resetTime) {
-      const ts = typeof q.resetTime === 'string' ? Date.parse(q.resetTime) : Number(q.resetTime?.seconds || 0) * 1000;
-      if (Number.isFinite(ts) && ts > Date.now() + 5000) return 0;
-    }
-    return 100;
+    if (waitMs > 5000) return { pct: 0, unlimited: false, waitMs };
+    return { pct: 100, unlimited: false, waitMs: 0 };
+  }
+
+  function detectServiceOverload() {
+    try {
+      for (const el of document.querySelectorAll('[role="alert"], [data-testid*="error"], [data-testid*="banner"], [data-testid*="toast"]')) {
+        if (el.closest('[data-agy-star-ui]')) continue;
+        const txt = (el.textContent || '').trim();
+        if (txt && txt.length < 320 && OVERLOAD_RE.test(txt)) return true;
+      }
+    } catch (_) {}
+    return false;
   }
 
   function readLiveModelQuota() {
@@ -1180,11 +1279,11 @@
         for (const item of arr) {
           if (!item || typeof item !== 'object') continue;
           const q = item.quotaInfo || item.quota || item.modelConfig?.quotaInfo;
-          if (q && typeof q === 'object' && ('remainingFraction' in q || 'resetTime' in q)) {
-            const pct = parseQuotaFraction(q);
-            if (pct !== null) {
+          if (q && typeof q === 'object' && ('remainingFraction' in q || 'resetTime' in q || 'isUnlimited' in q || 'unlimited' in q)) {
+            const det = parseQuotaDetail(q);
+            if (det !== null) {
               const label = String(item.label || item.displayName || item.name || item.modelOrAlias?.model || '').trim();
-              entries.push({ label, pct });
+              entries.push({ label, ...det });
             }
           }
         }
@@ -1195,8 +1294,8 @@
         if (Array.isArray(obj)) { inspectArray(obj); return; }
         visitedObjs.add(obj);
         if (obj.quotaInfo && typeof obj.quotaInfo === 'object') {
-          const pct = parseQuotaFraction(obj.quotaInfo);
-          if (pct !== null) entries.push({ label: String(obj.label || obj.displayName || '').trim(), pct });
+          const det = parseQuotaDetail(obj.quotaInfo);
+          if (det !== null) entries.push({ label: String(obj.label || obj.displayName || '').trim(), ...det });
         }
         for (const k of ['modelOptions', 'clientModelConfigs', 'modelConfigs', 'configs', 'models', 'cascadeModelConfigData', 'value', 'selectedModel', 'data']) {
           if (k in obj && obj[k]) inspectObj(obj[k], depth + 1);
@@ -1242,22 +1341,40 @@
       if (activeRawName) {
         const matched = entries.filter((e) => e.label && (e.label.toLowerCase().includes(activeRawName) || activeRawName.includes(e.label.toLowerCase())));
         if (matched.length > 0) {
-          const minPct = Math.min(...matched.map((m) => m.pct));
-          return { pct: minPct, model: matched[0].label };
+          matched.sort((a, b) => a.pct - b.pct);
+          return { ...matched[0], model: matched[0].label };
         }
       }
-      return { pct: entries[0].pct, model: entries[0].label || '当前模型' };
+      return { ...entries[0], model: entries[0].label || '当前模型' };
     } catch (_) {
       return null;
     }
   }
 
-  function pickQuotaSlogan(pct) {
-    if (pct === null || pct === undefined) return QUOTA_SLOGANS[0];
-    for (const tier of QUOTA_SLOGANS) {
-      if (pct >= tier.min) return tier;
+  function pickQuotaSlogan(q, isOverloaded) {
+    if (isOverloaded) return SLOGAN_BY_KEY.overload;
+    if (!q) return SLOGAN_BY_KEY.high;
+    if (q.unlimited) return SLOGAN_BY_KEY.unlimited;
+    if (q.pct <= 0) {
+      // Distinguish 5h short window exhaustion (<= 6h wait) from Weekly exhaustion (> 6h wait)!
+      return q.waitMs > 6 * 3600 * 1000 ? SLOGAN_BY_KEY.weekly0 : SLOGAN_BY_KEY.short0;
     }
-    return QUOTA_SLOGANS[QUOTA_SLOGANS.length - 1];
+    if (q.pct >= 80) return SLOGAN_BY_KEY.high;
+    if (q.pct >= 50) return SLOGAN_BY_KEY.mid;
+    if (q.pct >= 20) return SLOGAN_BY_KEY.cruise;
+    return SLOGAN_BY_KEY.low;
+  }
+
+  function formatWaitHint(waitMs) {
+    if (!waitMs || waitMs < 60000) return '';
+    const hrs = Math.round(waitMs / 3600000);
+    if (hrs >= 24) {
+      const days = Math.floor(hrs / 24);
+      const remH = hrs % 24;
+      return remH > 0 ? `（约 ${days} 天 ${remH} 小时后恢复）` : `（约 ${days} 天后恢复）`;
+    }
+    if (hrs >= 1) return `（约 ${hrs} 小时后恢复）`;
+    return `（约 ${Math.max(1, Math.round(waitMs / 60000))} 分钟后恢复）`;
   }
 
   function applySlogan() {
@@ -1267,17 +1384,24 @@
     if (previewTierIdx >= 0) {
       const tier = QUOTA_SLOGANS[previewTierIdx];
       targetText = tier.text;
-      tooltipText = `预览模式（${tier.label}）· 点击恢复随额自动或切拍照标语`;
+      tooltipText = `观象预览（${tier.label}）· 点击恢复随额自动或切拍照标语`;
     } else if (prefs.sloganMode === 'photo') {
       targetText = SLOGAN_PHOTO;
       tooltipText = '拍照大片模式 · 点击切回随额自动标语';
     } else {
+      const overloaded = detectServiceOverload();
       const q = readLiveModelQuota();
-      const tier = pickQuotaSlogan(q ? q.pct : null);
+      const tier = pickQuotaSlogan(q, overloaded);
       targetText = tier.text;
-      tooltipText = q
-        ? `${q.model} 剩余额度：${q.pct}% · 点击切拍照标语`
-        : '随额自动模式 · 点击切拍照标语';
+      if (overloaded) {
+        tooltipText = '检测到服务端过载/维护提示（您的额度未损）· 点击切拍照标语';
+      } else if (q?.unlimited) {
+        tooltipText = `${q.model} 无限星河算力 · 点击切拍照标语`;
+      } else if (q) {
+        tooltipText = `${q.model} 剩余额度：${q.pct}%${q.pct <= 0 ? formatWaitHint(q.waitMs) : ''} · 点击切拍照标语`;
+      } else {
+        tooltipText = '随额自动模式 · 点击切拍照标语';
+      }
     }
 
     for (const el of root.querySelectorAll('[data-agy-slogan-host="1"], h1, h2, h3, p, div, span')) {
@@ -1305,6 +1429,9 @@
           });
         }
       }
+    }
+    if (document.documentElement.classList.contains('agy-star-showcase')) {
+      try { window.__agyTagShowcaseSuggestions?.(); } catch (_) {}
     }
   }
 
@@ -1339,11 +1466,21 @@
           <input type="range" class="agy-sp-slider" data-role="op-slider" min="15" max="100" step="1" value="${prefs.opacity}" />
         </div>
         <div class="agy-sp-row">
-          <div class="agy-sp-row-head"><span>动态星尘壁纸</span></div>
-          <div class="agy-sp-grid" style="grid-template-columns:1fr 1fr 1fr;">
+          <div class="agy-sp-row-head"><span>动态星尘壁纸</span><span data-role="sb-badge" style="display:none;font-size:10px;color:#ffdca0;">✦ 重开恢复日常档</span></div>
+          <div class="agy-sp-grid" style="grid-template-columns:1fr 1fr 1fr 1fr;">
             <button type="button" class="agy-sp-btn" data-motion="soft">柔和</button>
             <button type="button" class="agy-sp-btn" data-motion="vivid">璀璨</button>
+            <button type="button" class="agy-sp-btn" data-motion="starburst" title="录屏展示专用：持续流星雨 + 大彗星 + 7星齐飞，重启自动恢复日常档">星爆</button>
             <button type="button" class="agy-sp-btn" data-motion="off">关闭</button>
+          </div>
+          <div class="agy-sp-sb-tools" data-role="starburst-tools">
+            <button type="button" class="agy-sp-btn" data-sb-act="comet" title="立即在屏幕左下方召唤大彗星坠落绽放（可连点齐飞）">☄️ 大彗星</button>
+            <button type="button" class="agy-sp-btn" data-sb-act="seven" title="立即召唤 7 星齐飞编队">✨ 7星雨</button>
+            <button type="button" class="agy-sp-btn" data-sb-act="whiteout" title="开关观赏/录屏模式：自动收起侧边栏并开启超频星爆（按 Esc 也可随时退出）">🎬 观赏:关</button>
+            <div class="agy-sp-sb-sub" data-role="showcase-sub">
+              <button type="button" class="agy-sp-btn" data-sb-flash="full" title="大彗星撞击时触发 100% 全屏纯白圣光（420ms），适合后期卡白屏转场">⚪ 全白转场</button>
+              <button type="button" class="agy-sp-btn" data-sb-flash="soft" title="大彗星撞击时触发短促柔和圣辉，不盖死画面直出漫天散星">✨ 柔光圣辉</button>
+            </div>
           </div>
         </div>
         <div class="agy-sp-row">
@@ -1358,7 +1495,7 @@
           <div class="agy-sp-grid" style="grid-template-columns:1fr 1fr 1fr;">
             <button type="button" class="agy-sp-btn" data-slogan="auto">随额自动</button>
             <button type="button" class="agy-sp-btn" data-slogan="photo">星穹无界</button>
-            <button type="button" class="agy-sp-btn" data-slogan="preview">预览5档</button>
+            <button type="button" class="agy-sp-btn" data-slogan="preview">预览8境</button>
           </div>
         </div>
         <div class="agy-sp-hint">⌘⇧B 切壁纸 · ⌘⇧M 开关猫娘 · 右键猫娘换款</div>
@@ -1437,21 +1574,177 @@
       syncPetButtons(e?.detail?.visible);
     });
     window.dispatchEvent(new CustomEvent('agy-star-pet-command', { detail: { action: 'query' } }));
-    const syncMotionButtons = (mode) => {
+    let currentMotionMode = 'soft';
+    let currentShowcaseMode = 'off'; // 'off' | 'full' | 'soft'
+    let preferredShowcaseFlash = 'full'; // Remembers last chosen flash style when toggling showcase on!
+    let showcaseDOMActive = false;
+    let showcaseCollapsedSidebar = false;
+    const sbToolsEl = uiWrap.querySelector('[data-role="starburst-tools"]');
+    const sbSubEl = uiWrap.querySelector('[data-role="showcase-sub"]');
+    const sbBadgeEl = uiWrap.querySelector('[data-role="sb-badge"]');
+    const sbWhiteoutBtn = uiWrap.querySelector('[data-sb-act="whiteout"]');
+
+    const isSidebarExpanded = () => {
+      if (!root) return false;
+      for (const sb of root.querySelectorAll('[data-agy-star-sidebar], .bg-sidebar, aside, nav, [role="navigation"]')) {
+        if (sb.closest('[data-agy-star-ui]')) continue;
+        const r = sb.getBoundingClientRect();
+        if (r.left <= 24 && r.width >= 150 && r.width <= 420 && r.height > innerHeight * 0.55) {
+          return true;
+        }
+      }
+      return false;
+    };
+
+    const findSidebarToggleBtn = () => {
+      const explicit = document.querySelector(
+        'button[aria-label*="sidebar" i], button[aria-label*="侧边栏"], button[title*="sidebar" i], button[title*="侧边栏"], button[data-testid*="sidebar" i]'
+      );
+      if (explicit && !explicit.closest('[data-agy-star-ui]')) return explicit;
+      let best = null;
+      let bestLeft = Infinity;
+      for (const btn of document.querySelectorAll('button')) {
+        if (btn.closest('[data-agy-star-ui]')) continue;
+        const r = btn.getBoundingClientRect();
+        if (r.top >= 0 && r.top <= 48 && r.left >= 58 && r.left <= 160 && r.width >= 16 && r.width <= 44 && r.height >= 16 && r.height <= 40) {
+          if (r.left < bestLeft) {
+            bestLeft = r.left;
+            best = btn;
+          }
+        }
+      }
+      return best;
+    };
+
+    const tagShowcaseSuggestions = () => {
+      if (!root) return;
+      const sloganEl = root.querySelector('[data-agy-slogan-host="1"]');
+      const compEl = root.querySelector('.surface-composer')
+        || root.querySelector('[contenteditable="true"], textarea')?.closest('form, div');
+      if (!sloganEl || !compEl) return;
+      const sr = sloganEl.getBoundingClientRect();
+      const cr = compEl.getBoundingClientRect();
+      if (sr.height <= 0 || cr.height <= 0 || cr.top <= sr.bottom + 20) return;
+
+      for (const el of root.querySelectorAll('button, [role="button"], a, li, div[class*="cursor-pointer"]')) {
+        if (el.closest('[data-agy-star-ui], [data-agy-star-sidebar], .surface-composer, [data-agy-slogan-host]')) continue;
+        if (el.querySelector('.surface-composer, textarea, [contenteditable="true"], [data-agy-slogan-host]')) continue;
+        const r = el.getBoundingClientRect();
+        if (r.width < 90 || r.height < 16 || r.height > 72) continue;
+        if (r.top >= sr.bottom - 6 && r.bottom <= cr.top + 8 && r.left >= cr.left - 80 && r.right <= cr.right + 80) {
+          const txt = (el.textContent || '').trim();
+          if (txt.length >= 6) {
+            el.setAttribute('data-agy-showcase-suggest', '1');
+          }
+        }
+      }
+    };
+    window.__agyTagShowcaseSuggestions = tagShowcaseSuggestions;
+
+    const setShowcaseDOM = (nextMode) => {
+      const normalized = ['off', 'full', 'soft'].includes(nextMode)
+        ? nextMode
+        : (nextMode ? 'full' : 'off');
+      currentShowcaseMode = normalized;
+      const nextActive = normalized !== 'off';
+      if (nextActive === showcaseDOMActive) return;
+      showcaseDOMActive = nextActive;
+      if (nextActive) {
+        tagShowcaseSuggestions();
+        if (isSidebarExpanded()) {
+          const toggleBtn = findSidebarToggleBtn();
+          if (toggleBtn) {
+            toggleBtn.click();
+            showcaseCollapsedSidebar = true;
+          }
+        }
+        document.documentElement.classList.add('agy-star-showcase');
+        // Re-tag once after sidebar collapse layout settles
+        setTimeout(tagShowcaseSuggestions, 180);
+      } else {
+        document.documentElement.classList.remove('agy-star-showcase');
+        if (showcaseCollapsedSidebar) {
+          showcaseCollapsedSidebar = false;
+          if (!isSidebarExpanded()) {
+            const toggleBtn = findSidebarToggleBtn();
+            if (toggleBtn) toggleBtn.click();
+          }
+        }
+      }
+    };
+    const syncMotionButtons = (mode, showcaseArg) => {
+      currentMotionMode = mode || 'soft';
+      const isSb = currentMotionMode === 'starburst';
+      if (typeof showcaseArg === 'string') {
+        setShowcaseDOM(isSb ? showcaseArg : 'off');
+      } else if (typeof showcaseArg === 'boolean') {
+        setShowcaseDOM(isSb && showcaseArg ? (currentShowcaseMode === 'soft' ? 'soft' : 'full') : 'off');
+      } else if (!isSb && showcaseDOMActive) {
+        setShowcaseDOM('off');
+        window.dispatchEvent(new CustomEvent('agy-star-motion-command', { detail: { action: 'set-showcase', mode: 'off' } }));
+      }
       for (const btn of uiWrap.querySelectorAll('[data-motion]')) {
-        btn.classList.toggle('active', btn.getAttribute('data-motion') === mode);
+        btn.classList.toggle('active', btn.getAttribute('data-motion') === currentMotionMode);
+      }
+      if (sbToolsEl) sbToolsEl.classList.toggle('visible', isSb);
+      const isShowcaseOn = isSb && currentShowcaseMode !== 'off';
+      if (isShowcaseOn) preferredShowcaseFlash = currentShowcaseMode;
+      if (sbSubEl) sbSubEl.classList.toggle('visible', isShowcaseOn);
+      for (const fbtn of uiWrap.querySelectorAll('[data-sb-flash]')) {
+        fbtn.classList.toggle('active', isShowcaseOn && fbtn.getAttribute('data-sb-flash') === currentShowcaseMode);
+      }
+      if (sbBadgeEl) {
+        sbBadgeEl.style.display = isSb ? 'inline' : 'none';
+        sbBadgeEl.textContent = isShowcaseOn ? '✦ 观赏中 · 按 Esc 退出' : '✦ 重开恢复日常档';
+      }
+      if (sbWhiteoutBtn) {
+        sbWhiteoutBtn.classList.toggle('active', isShowcaseOn);
+        sbWhiteoutBtn.textContent = isShowcaseOn ? '🎬 观赏:开' : '🎬 观赏:关';
       }
     };
     for (const btn of uiWrap.querySelectorAll('[data-motion]')) {
       btn.addEventListener('click', (e) => {
         e.stopPropagation();
         const mode = btn.getAttribute('data-motion');
+        if (mode !== 'starburst' && showcaseDOMActive) {
+          setShowcaseDOM('off');
+          window.dispatchEvent(new CustomEvent('agy-star-motion-command', { detail: { action: 'set-showcase', mode: 'off' } }));
+        }
         window.dispatchEvent(new CustomEvent('agy-star-motion-command', { detail: { action: 'set-mode', mode } }));
-        syncMotionButtons(mode);
+        syncMotionButtons(mode, mode === 'starburst' ? currentShowcaseMode : 'off');
+      });
+    }
+    for (const btn of uiWrap.querySelectorAll('[data-sb-act]')) {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const act = btn.getAttribute('data-sb-act');
+        if (act === 'comet') {
+          window.dispatchEvent(new CustomEvent('agy-star-motion-command', { detail: { action: 'trigger-comet' } }));
+        } else if (act === 'seven') {
+          window.dispatchEvent(new CustomEvent('agy-star-motion-command', { detail: { action: 'trigger-seven' } }));
+        } else if (act === 'whiteout') {
+          const nextMode = currentShowcaseMode === 'off' ? preferredShowcaseFlash : 'off';
+          setShowcaseDOM(nextMode);
+          syncMotionButtons(currentMotionMode, nextMode);
+          window.dispatchEvent(new CustomEvent('agy-star-motion-command', { detail: { action: 'set-showcase', mode: nextMode } }));
+        }
+      });
+    }
+    for (const fbtn of uiWrap.querySelectorAll('[data-sb-flash]')) {
+      fbtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const nextFlash = fbtn.getAttribute('data-sb-flash') === 'soft' ? 'soft' : 'full';
+        preferredShowcaseFlash = nextFlash;
+        setShowcaseDOM(nextFlash);
+        syncMotionButtons(currentMotionMode, nextFlash);
+        window.dispatchEvent(new CustomEvent('agy-star-motion-command', { detail: { action: 'set-showcase', mode: nextFlash } }));
       });
     }
     window.addEventListener('agy-star-motion-state', (e) => {
-      syncMotionButtons(e?.detail?.mode || 'soft');
+      const nextShowcase = typeof e?.detail?.showcaseMode === 'string'
+        ? e.detail.showcaseMode
+        : Boolean(e?.detail?.recordWhiteout);
+      syncMotionButtons(e?.detail?.mode || 'soft', nextShowcase);
     });
     window.dispatchEvent(new CustomEvent('agy-star-motion-command', { detail: { action: 'query' } }));
     document.addEventListener('click', (e) => {
@@ -1466,6 +1759,11 @@
   }
 
   function onKeydown(e) {
+    if (e.key === 'Escape' && document.documentElement.classList.contains('agy-star-showcase')) {
+      e.preventDefault();
+      window.dispatchEvent(new CustomEvent('agy-star-motion-command', { detail: { action: 'set-showcase', mode: 'off' } }));
+      return;
+    }
     if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === 'b') {
       e.preventDefault();
       cycleWallpaper();
@@ -1483,6 +1781,7 @@
     styleEl?.remove();
     uiWrap?.remove();
     document.documentElement.classList.remove('agy-star-on');
+    document.documentElement.classList.remove('agy-star-showcase');
     document.documentElement.removeAttribute('data-agy-star-mode');
     document.documentElement.removeAttribute('data-agy-star-mismatch');
     document.documentElement.removeAttribute('data-agy-star-auto-ink');
