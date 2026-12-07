@@ -103,7 +103,10 @@ function buildSkinLayer() {
     dataUri: toDataUri(s.file, 'image/webp')
   }));
   const tpl = readUtf8('core/star-skin.js');
-  return tpl.replace('/*__AGY_STAR_WALLPAPERS__*/', () => asciiJson(wallpapers));
+  const config = {
+    taskUiCss: ['core/star-task-popovers.css', 'core/star-workspace-tree.css'].map(readUtf8).join('\n')
+  };
+  return tpl.replace('/*__AGY_STAR_WALLPAPERS__*/', () => asciiJson(wallpapers) + ', ' + asciiJson(config));
 }
 
 function buildPetLayer() {

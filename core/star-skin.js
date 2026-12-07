@@ -1,9 +1,11 @@
 /* Antigravity Star Skin v4 (DSH line-by-line AI bubbles, exact opacities: input 14% / AI 17% / user 23% / right pane 30%) */
-(function (WALLPAPERS) {
+(function (WALLPAPERS, config) {
   'use strict';
   if (typeof window === 'undefined' || typeof document === 'undefined') return;
   if (!Array.isArray(WALLPAPERS) || WALLPAPERS.length === 0) return;
   if (location.protocol === 'plugin:') return;
+
+  const { taskUiCss = '' } = config || {};
 
   const STATE_KEY = '__agyStarSkinRuntimeV15_8';
   const PREF_KEY = 'agyStarSkinPrefsV4';
@@ -394,7 +396,7 @@
         border-radius: 14px !important;
         box-shadow: none !important;
       }
-      html.agy-star-on [data-agy-star-rightpane] :is(div, section, article, main, header, table, thead, tbody, tr, td, th, pre, code):not([data-agy-diff-add]):not([data-agy-diff-del]):not([role="menu"]):not([role="dialog"]):not([role="listbox"]):not(button) {
+      html.agy-star-on [data-agy-star-rightpane] :is(div, section, article, main, header, table, thead, tbody, tr, td, th, pre, code):not([data-agy-diff-add]):not([data-agy-diff-del]):not([role="menu"]):not([role="dialog"]):not([role="listbox"]):not(button):not(:where([data-testid="tab-file-tree-sidebar"], [data-testid="tab-file-tree-sidebar"] [role="treeitem"])) {
         background-color: transparent !important;
         background-image: none !important;
       }
@@ -659,6 +661,7 @@
       .agy-sp-slider { width: 100%; accent-color: #b494ff; cursor: pointer; }
       .agy-sp-hint { font-size: 10px; color: rgba(215, 200, 250, 0.68); line-height: 1.4; }
     `;
+    if (taskUiCss) styleEl.textContent += '\n' + taskUiCss;
     document.head.appendChild(styleEl);
   }
 

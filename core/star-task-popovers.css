@@ -1,0 +1,63 @@
+html.agy-star-on {
+  --agy-task-top: rgba(254, 250, 255, .96);
+  --agy-task-bottom: rgba(235, 226, 253, .92);
+  --agy-task-ink: #2b2042;
+  --agy-task-muted: #5e4c78;
+  --agy-task-edge: rgba(120, 89, 180, .32);
+  --agy-task-shadow: rgba(60, 37, 105, .28);
+}
+
+html.agy-star-on:is(
+  [data-agy-star-auto-ink="to-light"],
+  :not([data-agy-star-auto-ink]):is(.dark, [data-theme="dark"], :has(> body:is(.dark, .dark-theme, .theme-dark)))
+) {
+  --agy-task-top: rgba(48, 32, 73, .97);
+  --agy-task-bottom: rgba(23, 17, 42, .93);
+  --agy-task-ink: #f7efff;
+  --agy-task-muted: #d1c0e9;
+  --agy-task-edge: rgba(195, 162, 245, .35);
+  --agy-task-shadow: rgba(10, 4, 26, .60);
+}
+
+/* The overview can open as a dropdown, a single overlay, or a group of cards. */
+html.agy-star-on :is(
+  :has(> [data-testid="battle-overview-dropdown"]),
+  [data-testid="overview-panel-host-overlay"]:not([data-cards-overlay="true"]),
+  [data-testid="overview-panel-host-overlay"][data-cards-overlay="true"] .bg-card.rounded-2xl,
+  .compact-tooltip[role="tooltip"]
+) {
+  background: linear-gradient(155deg, var(--agy-task-top), var(--agy-task-bottom)) !important;
+  backdrop-filter: blur(22px) saturate(125%) !important;
+  border: 1px solid var(--agy-task-edge) !important;
+  box-shadow: 0 12px 30px var(--agy-task-shadow), inset 0 1px rgba(255, 255, 255, .16) !important;
+  color: var(--agy-task-ink) !important;
+}
+
+html.agy-star-on :is([data-testid="battle-overview-dropdown"], [data-testid="overview-panel-host-overlay"]) {
+  --foreground: var(--agy-task-ink);
+  --secondary-foreground: var(--agy-task-ink);
+  --muted-foreground: var(--agy-task-muted);
+  --border: var(--agy-task-edge);
+  --secondary: var(--agy-star-hover-bg);
+  color: var(--agy-task-ink) !important;
+}
+
+html.agy-star-on :is([data-testid="battle-overview-dropdown"], [data-testid="overview-panel-host-overlay"])
+  :is(.text-foreground, .text-secondary-foreground) {
+  color: var(--agy-task-ink) !important;
+}
+
+html.agy-star-on :is([data-testid="battle-overview-dropdown"], [data-testid="overview-panel-host-overlay"])
+  :is(.text-muted-foreground, .agy-hover-label.opacity-50, .bg-border.font-medium.opacity-50),
+html.agy-star-on .compact-tooltip[role="tooltip"] :is(kbd, .text-muted-foreground) {
+  color: var(--agy-task-muted) !important;
+}
+
+html.agy-star-on :is([data-testid="battle-overview-dropdown"], [data-testid="overview-panel-host-overlay"])
+  :is(.agy-hover-label.opacity-50, .bg-border.font-medium.opacity-50) {
+  opacity: 1 !important;
+}
+
+html.agy-star-on .compact-tooltip[role="tooltip"] {
+  box-shadow: 0 4px 15px var(--agy-task-shadow) !important;
+}

@@ -1,0 +1,36 @@
+html.agy-star-on {
+  --agy-file-tree-bg: rgba(248, 242, 255, .82);
+}
+
+html.agy-star-on:is(
+  [data-agy-star-auto-ink="to-light"],
+  :not([data-agy-star-auto-ink]):is(.dark, [data-theme="dark"], :has(> body:is(.dark, .dark-theme, .theme-dark)))
+) {
+  --agy-file-tree-bg: rgba(32, 24, 52, .86);
+}
+
+html.agy-star-on [data-testid="tab-file-tree-sidebar"] {
+  background: var(--agy-file-tree-bg) !important;
+  box-shadow: inset 1px 0 var(--agy-task-edge) !important;
+}
+
+html.agy-star-on [data-testid="tab-file-tree-sidebar"]
+  :is([role="treeitem"], .text-muted-foreground, .text-secondary-foreground),
+html.agy-star-on [aria-label="File Viewer header"]
+  :is(.text-muted-foreground, .text-secondary-foreground) {
+  color: var(--agy-task-ink) !important;
+}
+
+html.agy-star-on [data-testid="tab-file-tree-sidebar"] [role="treeitem"]
+  :is(.truncate, [data-testid="file-tree-node-icon"]):not([class*="text-"]) {
+  color: inherit !important;
+}
+
+html.agy-star-on [data-testid="tab-file-tree-sidebar"] [role="treeitem"]:is(:hover, :focus-visible) {
+  background-color: var(--agy-star-hover-bg) !important;
+}
+
+html.agy-star-on [data-testid="tab-file-tree-sidebar"] [role="treeitem"][aria-selected="true"] {
+  background-color: var(--agy-star-selected-bg) !important;
+  box-shadow: inset 2px 0 var(--agy-star-accent) !important;
+}
