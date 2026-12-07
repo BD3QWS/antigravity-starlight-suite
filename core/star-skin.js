@@ -356,11 +356,11 @@
       }
       html.agy-star-on .surface-composer::before,
       html.agy-star-on .surface-composer::after,
-      html.agy-star-on .surface-composer *:not([role="menu"]):not([role="listbox"]):not(button[type="submit"]):not(button[aria-label*="Send"]):not(button[aria-label*="发送"])::before,
-      html.agy-star-on .surface-composer *:not([role="menu"]):not([role="listbox"]):not(button[type="submit"]):not(button[aria-label*="Send"]):not(button[aria-label*="发送"])::after {
+      html.agy-star-on .surface-composer *:not([role="menu"]):not([role="listbox"]):not(button):not(button *):not([role="button"]):not([role="button"] *)::before,
+      html.agy-star-on .surface-composer *:not([role="menu"]):not([role="listbox"]):not(button):not(button *):not([role="button"]):not([role="button"] *)::after {
         background: transparent !important;
       }
-      html.agy-star-on .surface-composer :is(.surface-composer-card, form, textarea, [contenteditable="true"], div, section):not([role="menu"]):not([role="listbox"]) {
+      html.agy-star-on .surface-composer :is(.surface-composer-card, form, textarea, [contenteditable="true"], div, section):not([role="menu"]):not([role="listbox"]):not(button):not(button *):not([role="button"]):not([role="button"] *) {
         background-color: transparent !important;
         background-image: none !important;
         backdrop-filter: none !important;

@@ -31,7 +31,36 @@ function Find-StarlightAntigravity {
 
 function Get-StarlightAntigravityProcess {
   param([string]$AppPath)
-  Get-Process -Name Antigravity -ErrorAction SilentlyContinue | Where-Object { $_.Path -ieq $AppPath }
+  $candidates = @(Get-Process -Name Antigravity -ErrorAction SilentlyContinue | Where-Object { $_.Path -ieq $AppPath })
+  if ($candidates.Count -eq 0) { return @() }
+
+  $procByPid = @{}
+  $cmdParents = @{}
+  try {
+    foreach ($p in (Get-CimInstance -ClassName Win32_Process -Filter "Name='Antigravity.exe'" -ErrorAction Stop)) {
+      $procByPid[[uint32]$p.ProcessId] = $p
+    }
+    foreach ($p in (Get-CimInstance -ClassName Win32_Process -Filter "Name='cmd.exe'" -ErrorAction Stop)) {
+      $cmdParents[[uint32]$p.ProcessId] = [string]$p.CommandLine
+    }
+  } catch {
+    return $candidates
+  }
+
+  $filtered = foreach ($process in $candidates) {
+    $info = $procByPid[[uint32]$process.Id]
+    if ($info) {
+      $parentCmd = $cmdParents[[uint32]$info.ParentProcessId]
+      if ($parentCmd -and $parentCmd -match '(?i)agy-node\.cmd\b') { continue }
+      $cmdLine = [string]$info.CommandLine
+      if ($cmdLine -and $cmdLine -notmatch '(?i)(?:^|\s)--type=' -and
+          $cmdLine -match '(?i)(?:(?:^|\s)(?:--ms-enable-electron-run-as-node|--import(?:=|\s)|--experimental-loader(?:=|\s)|--loader(?:=|\s)|--node-ipc(?:\s|$))|sidecar_sdk[\\/]register_loader\.js)') {
+        continue
+      }
+    }
+    $process
+  }
+  return @($filtered)
 }
 
 function Close-StarlightAntigravity {
@@ -49,8 +78,9 @@ function Close-StarlightAntigravity {
     $hasVisibleWindow = ($visible.Count -gt 0)
     if (-not $hasVisibleWindow) { break }
     foreach ($process in $visible) {
-      if (-not $requested.ContainsKey($process.Id)) {
-        $requested[$process.Id] = $process.CloseMainWindow()
+      $hwndKey = [Int64]$process.MainWindowHandle
+      if (-not $requested.ContainsKey($hwndKey)) {
+        $requested[$hwndKey] = $process.CloseMainWindow()
       }
     }
     Start-Sleep -Milliseconds 250

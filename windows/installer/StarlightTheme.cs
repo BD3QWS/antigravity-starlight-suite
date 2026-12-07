@@ -190,9 +190,19 @@ internal enum StarButtonKind
     ChromeClose
 }
 
+internal enum StarButtonGlyph
+{
+    None,
+    Minimize,
+    Close,
+    Minus,
+    Plus
+}
+
 internal sealed class StarButton : Control, IButtonControl
 {
     private StarButtonKind kind = StarButtonKind.Secondary;
+    private StarButtonGlyph glyph = StarButtonGlyph.None;
     private int cornerRadius = 9;
     private bool hovered;
     private bool pressed;
@@ -202,6 +212,12 @@ internal sealed class StarButton : Control, IButtonControl
     {
         get { return kind; }
         set { kind = value; Invalidate(); }
+    }
+
+    public StarButtonGlyph Glyph
+    {
+        get { return glyph; }
+        set { glyph = value; Invalidate(); }
     }
 
     public int CornerRadius
@@ -380,9 +396,49 @@ internal sealed class StarButton : Control, IButtonControl
                     g.DrawPath(focusPen, focusPath);
             }
 
-            TextRenderer.DrawText(g, Text, Font, ClientRectangle, textColor,
-                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter |
-                TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis);
+            if (glyph != StarButtonGlyph.None)
+            {
+                DrawGlyph(g, textColor);
+            }
+            else
+            {
+                TextRenderer.DrawText(g, Text, Font, ClientRectangle, textColor,
+                    TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter |
+                    TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis);
+            }
+        }
+    }
+
+    private void DrawGlyph(Graphics g, Color color)
+    {
+        float cx = Width / 2f;
+        float cy = Height / 2f;
+        using (var pen = new Pen(color, 1.5f))
+        {
+            pen.StartCap = LineCap.Round;
+            pen.EndCap = LineCap.Round;
+            if (glyph == StarButtonGlyph.Minimize)
+            {
+                float y = (float)Math.Floor(cy) + 0.5f;
+                g.DrawLine(pen, cx - 5f, y, cx + 5f, y);
+            }
+            else if (glyph == StarButtonGlyph.Close)
+            {
+                g.DrawLine(pen, cx - 4.2f, cy - 4.2f, cx + 4.2f, cy + 4.2f);
+                g.DrawLine(pen, cx + 4.2f, cy - 4.2f, cx - 4.2f, cy + 4.2f);
+            }
+            else if (glyph == StarButtonGlyph.Minus)
+            {
+                float y = (float)Math.Floor(cy) + 0.5f;
+                g.DrawLine(pen, cx - 4.5f, y, cx + 4.5f, y);
+            }
+            else if (glyph == StarButtonGlyph.Plus)
+            {
+                float x = (float)Math.Floor(cx) + 0.5f;
+                float y = (float)Math.Floor(cy) + 0.5f;
+                g.DrawLine(pen, x - 4.5f, y, x + 4.5f, y);
+                g.DrawLine(pen, x, y - 4.5f, x, y + 4.5f);
+            }
         }
     }
 }
@@ -636,9 +692,9 @@ internal sealed class SegmentedToggle : Control
         if (!Enabled) leftColor = rightColor = StarlightPalette.TextMuted;
 
         TextRenderer.DrawText(g, leftText, Font, Rectangle.Round(leftRect), leftColor,
-            TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
+            TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding);
         TextRenderer.DrawText(g, rightText, Font, Rectangle.Round(rightRect), rightColor,
-            TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
+            TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding);
     }
 }
 
@@ -724,6 +780,12 @@ internal sealed class StarToggleRow : Control
     {
         base.OnResize(e);
         LayoutAction();
+    }
+
+    public void RefreshActionLayout()
+    {
+        LayoutAction();
+        Invalidate();
     }
 
     private void LayoutAction()

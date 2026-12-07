@@ -323,8 +323,7 @@ internal sealed class WallpaperEditor : Form
 
         closeBtn.Kind = StarButtonKind.ChromeClose;
         closeBtn.CornerRadius = 8;
-        closeBtn.Text = "✕";
-        closeBtn.Font = new Font("Segoe UI", 9.5f);
+        closeBtn.Glyph = StarButtonGlyph.Close;
         closeBtn.Size = new Size(32, 32);
         closeBtn.Margin = new Padding(8, 0, 0, 0);
         closeBtn.DialogResult = DialogResult.Cancel;
@@ -444,8 +443,8 @@ internal sealed class WallpaperEditor : Form
 
         zoomMinusBtn.Kind = StarButtonKind.Secondary;
         zoomMinusBtn.CornerRadius = 7;
-        zoomMinusBtn.Text = "−";
-        zoomMinusBtn.Font = new Font("Segoe UI Semibold", 10f);
+        zoomMinusBtn.Glyph = StarButtonGlyph.Minus;
+        zoomMinusBtn.AccessibleName = T("Zoom out", "缩小");
         zoomMinusBtn.Size = new Size(28, 28);
         zoomMinusBtn.Anchor = AnchorStyles.None;
         zoomMinusBtn.Click += delegate { zoomSlider.Value -= 15; };
@@ -466,8 +465,8 @@ internal sealed class WallpaperEditor : Form
 
         zoomPlusBtn.Kind = StarButtonKind.Secondary;
         zoomPlusBtn.CornerRadius = 7;
-        zoomPlusBtn.Text = "+";
-        zoomPlusBtn.Font = new Font("Segoe UI Semibold", 10f);
+        zoomPlusBtn.Glyph = StarButtonGlyph.Plus;
+        zoomPlusBtn.AccessibleName = T("Zoom in", "放大");
         zoomPlusBtn.Size = new Size(28, 28);
         zoomPlusBtn.Anchor = AnchorStyles.None;
         zoomPlusBtn.Click += delegate { zoomSlider.Value += 15; };

@@ -274,9 +274,14 @@ internal sealed partial class Setup
         componentsHeading.Font = StarlightPalette.Font(10.5f, true, chinese);
         componentsCount.Font = StarlightPalette.Font(8.8f, false, chinese);
 
+        minimizeBtn.AccessibleName = T("Minimize", "最小化");
+        closeBtn.AccessibleName = T("Close", "关闭");
+
         wallpaperEditor.Text = T("Edit 4 slots…", "编辑壁纸槽位…");
         wallpaperEditor.Font = StarlightPalette.Font(8.8f, true, chinese);
-        wallpaperEditor.Width = chinese ? 124 : 118;
+        Size wpBtnSize = TextRenderer.MeasureText(wallpaperEditor.Text, wallpaperEditor.Font, new Size(220, 30), TextFormatFlags.NoPrefix);
+        wallpaperEditor.Width = Math.Max(chinese ? 124 : 118, wpBtnSize.Width + 20);
+        skin.RefreshActionLayout();
 
         skin.SetContent(T("Starlight wallpapers", "星穹壁纸"),
             T("4 customizable slots, frosted glass & 8-state quota slogan", "4 个自定义壁纸槽位、磨砂界面与 8 境随额标语"), chinese);
@@ -359,14 +364,13 @@ internal sealed partial class Setup
         Controls.Add(hero);
 
         language.SetOptions("English", "简体中文");
-        language.Bounds = new Rectangle(614, 16, 160, 30);
+        language.Bounds = new Rectangle(602, 16, 172, 30);
         language.SelectedIndexChanged += delegate { ApplyLanguage(); };
         hero.Controls.Add(language);
 
         minimizeBtn.Kind = StarButtonKind.Chrome;
         minimizeBtn.CornerRadius = 8;
-        minimizeBtn.Text = "—";
-        minimizeBtn.Font = new Font("Segoe UI", 9.5f);
+        minimizeBtn.Glyph = StarButtonGlyph.Minimize;
         minimizeBtn.Bounds = new Rectangle(782, 16, 30, 30);
         minimizeBtn.AccessibleName = "Minimize";
         minimizeBtn.Click += delegate { WindowState = FormWindowState.Minimized; };
@@ -374,8 +378,7 @@ internal sealed partial class Setup
 
         closeBtn.Kind = StarButtonKind.ChromeClose;
         closeBtn.CornerRadius = 8;
-        closeBtn.Text = "✕";
-        closeBtn.Font = new Font("Segoe UI", 9.5f);
+        closeBtn.Glyph = StarButtonGlyph.Close;
         closeBtn.Bounds = new Rectangle(816, 16, 30, 30);
         closeBtn.AccessibleName = "Close";
         closeBtn.Click += delegate { if (!busy) Close(); };
