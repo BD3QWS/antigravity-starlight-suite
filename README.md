@@ -119,25 +119,23 @@ cd antigravity-starlight-suite
 ./uninstall.sh
 ```
 
-### Windows（Beta · 已初测跑通）
+### Windows
 
-在仓库目录打开 PowerShell：
+运行 `Antigravity-Starlight-Setup.exe`（可从 Release 下载，或按下方命令从源码零依赖编译）。右上角可自由切换安装器界面语言（**English / 简体中文**，自动记忆且与 Antigravity 汉化开关独立）。选择需要启用的组件（壁纸、动态星空、猫娘挂件、推理力度条、可选 Antigravity 简体中文汉化），点击 **安装并重启** 即可创建 **Antigravity Starlight** 桌面快捷方式并自动重启 Antigravity。
+
+点击壁纸行的 **编辑壁纸槽位…** 可管理 4 个常驻壁纸槽位：支持单张替换或一次批量导入 1–4 张图片、拖动预览调整 16:9 构图并缩放到 400%、为每个槽位单独重命名（同步显示在 Antigravity 壁纸菜单与右下角按钮）、切换浅色/深色磨砂色调、清空槽位（从菜单中隐藏）以及随时恢复默认。支持 JPEG、PNG、WebP、GIF 和 BMP，每张上限 12 MiB。
+
+需要卸载时，在安装器中点击 **卸载** 即可清理文件并恢复原版启动。也可直接使用 PowerShell 安装或卸载（`-Restart` 自动重启，`-WithZh` 启用简体中文）：
+
 ```powershell
-git clone https://github.com/dqliming/antigravity-starlight-suite.git
-cd antigravity-starlight-suite
-
-# 一键安装（含中文汉化层，自动在桌面生成静默无黑框快捷方式）
-powershell -ExecutionPolicy Bypass -File .\windows\install.ps1 -WithZh
-
-# 或保持官方英文界面：
-powershell -ExecutionPolicy Bypass -File .\windows\install.ps1
+powershell -ExecutionPolicy Bypass -File .\windows\install.ps1 -Restart
+powershell -ExecutionPolicy Bypass -File .\windows\uninstall.ps1 -Restart
 ```
 
-先完全退出正在运行的 Antigravity，随后直接双击桌面上的 **`Antigravity Starlight`** 即可静默启动。
+在源码目录运行以下命令即可零依赖编译生成 `dist\Antigravity-Starlight-Setup.exe`（运行安装器仍需已安装 Antigravity 和 Node.js 18+；仅安装动态星空时可用 `Ctrl+Shift+J` 循环切换模式）：
 
-**一键干净卸载：**
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\windows\uninstall.ps1
+powershell -ExecutionPolicy Bypass -File .\windows\build-installer.ps1
 ```
 
 ### 按需裁剪打包（进阶）

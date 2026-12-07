@@ -115,25 +115,23 @@ Quit any running Antigravity (`Cmd+Q`), then launch with:
 ./uninstall.sh
 ```
 
-### Windows (Beta · Smoke-Tested)
+### Windows
 
-Open PowerShell in the cloned folder:
+Run `Antigravity-Starlight-Setup.exe` (download from Releases, or build from source with zero third-party dependencies using the command below). Use the top-right toggle to switch the installer UI between **English** and **简体中文** (remembered independently from the Antigravity zh-CN pack). Choose the features you want and click **Install & restart** to create the **Antigravity Starlight** desktop shortcut and relaunch Antigravity.
+
+Click **Edit 4 slots…** to manage the four persistent wallpaper slots: replace slots individually or batch-import 1–4 images at once, drag the 16:9 preview to pan and zoom up to 400%, rename each slot (synced to Antigravity's wallpaper menu and bottom-right switcher pill), pick Light/Dark glass tone per slot, clear/hide unused slots, or restore built-in defaults. Supported formats are JPEG, PNG, WebP, GIF, and BMP, up to 12 MiB per file.
+
+Click **Uninstall** in Setup to remove Starlight cleanly and restart Antigravity in standard mode. PowerShell equivalents (`-WithZh` enables Simplified Chinese):
+
 ```powershell
-git clone https://github.com/dqliming/antigravity-starlight-suite.git
-cd antigravity-starlight-suite
-
-# Standard install (creates silent "Antigravity Starlight" Desktop shortcut)
-powershell -ExecutionPolicy Bypass -File .\windows\install.ps1
-
-# Or include optional Simplified Chinese UI pack:
-powershell -ExecutionPolicy Bypass -File .\windows\install.ps1 -WithZh
+powershell -ExecutionPolicy Bypass -File .\windows\install.ps1 -Restart
+powershell -ExecutionPolicy Bypass -File .\windows\uninstall.ps1 -Restart
 ```
 
-Quit any running Antigravity completely, then double-click **`Antigravity Starlight`** on your Desktop.
+To build `dist\Antigravity-Starlight-Setup.exe` from source with zero third-party dependencies (running Setup requires Antigravity and Node.js 18+; when installing only the animated starfield, press `Ctrl+Shift+J` to cycle modes):
 
-**Uninstall cleanly:**
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\windows\uninstall.ps1
+powershell -ExecutionPolicy Bypass -File .\windows\build-installer.ps1
 ```
 
 ### Custom Build Options
