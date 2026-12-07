@@ -11,7 +11,7 @@ internal sealed class StarHeroBanner : Panel
     private Bitmap featheredArt;
     private Size cachedArtSize;
     private readonly Form owner;
-    private string badgeText = "STARLIGHT SUITE · v0.2-rc2";
+    private string badgeText = "STARLIGHT SUITE · v0.2-rc3";
     private string titleText = "Antigravity Starlight";
     private string subtitleText = "Zero-invasive visual suite for Antigravity.";
     private bool chinese;
@@ -253,7 +253,7 @@ internal sealed partial class Setup
         Font = StarlightPalette.Font(9.5f, false, chinese);
 
         hero.SetCopy(
-            T("STARLIGHT SUITE · v0.2-rc2", "星穹视觉套件 · v0.2-rc2"),
+            T("STARLIGHT SUITE · v0.2-rc3", "星穹视觉套件 · v0.2-rc3"),
             T("Antigravity Starlight", "Antigravity 星穹套件"),
             T("Zero-invasive visual suite — official app files are never modified.", "零侵入视觉美化套件，绝不修改官方程序文件。"),
             chinese);

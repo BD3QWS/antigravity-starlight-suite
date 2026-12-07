@@ -37,19 +37,54 @@ function Get-StarlightAntigravityProcess {
 function Close-StarlightAntigravity {
   param([string]$AppPath)
   Write-Output 'Closing Antigravity so it can restart with the selected features...'
-  $deadline = [DateTime]::UtcNow.AddSeconds(12)
+
+  # Phase 1 (up to 8s): close visible main windows gracefully to preserve unsaved work.
+  $deadline = [DateTime]::UtcNow.AddSeconds(8)
   $requested = @{}
+  $hasVisibleWindow = $false
   do {
     $running = @(Get-StarlightAntigravityProcess $AppPath)
     if ($running.Count -eq 0) { return }
-    foreach ($process in $running) {
-      if ($process.MainWindowHandle -ne 0 -and -not $requested.ContainsKey($process.Id)) {
+    $visible = @($running | Where-Object { $_.MainWindowHandle -ne 0 })
+    $hasVisibleWindow = ($visible.Count -gt 0)
+    if (-not $hasVisibleWindow) { break }
+    foreach ($process in $visible) {
+      if (-not $requested.ContainsKey($process.Id)) {
         $requested[$process.Id] = $process.CloseMainWindow()
       }
     }
     Start-Sleep -Milliseconds 250
   } while ([DateTime]::UtcNow -lt $deadline)
-  throw 'Antigravity stayed open. Save your work, quit Antigravity completely, and retry.'
+
+  if ($hasVisibleWindow) {
+    throw 'Antigravity stayed open. Save your work, quit Antigravity completely, and retry.'
+  }
+
+  # Phase 2: once zero visible windows remain, allow 2.5s natural exit then force-stop lingering tray/headless child processes.
+  $graceDeadline = [DateTime]::UtcNow.AddSeconds(2.5)
+  while ([DateTime]::UtcNow -lt $graceDeadline) {
+    $running = @(Get-StarlightAntigravityProcess $AppPath)
+    if ($running.Count -eq 0) { return }
+    if (@($running | Where-Object { $_.MainWindowHandle -ne 0 }).Count -gt 0) {
+      throw 'Antigravity stayed open. Save your work, quit Antigravity completely, and retry.'
+    }
+    Start-Sleep -Milliseconds 200
+  }
+
+  foreach ($process in @(Get-StarlightAntigravityProcess $AppPath)) {
+    if ($process.MainWindowHandle -eq 0) {
+      Stop-Process -Id $process.Id -Force -ErrorAction SilentlyContinue
+    }
+  }
+
+  $killDeadline = [DateTime]::UtcNow.AddSeconds(4)
+  do {
+    $running = @(Get-StarlightAntigravityProcess $AppPath)
+    if ($running.Count -eq 0) { return }
+    Start-Sleep -Milliseconds 200
+  } while ([DateTime]::UtcNow -lt $killDeadline)
+
+  throw 'Background Antigravity processes could not be closed. Quit Antigravity from the system tray or Task Manager and retry.'
 }
 
 function Stop-StarlightWatcher {

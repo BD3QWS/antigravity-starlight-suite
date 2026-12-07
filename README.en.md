@@ -6,7 +6,7 @@
 
 > **License Scope**: Code is **MIT** / Character & artwork assets are **non-commercial** (see [`NOTICE.md`](./NOTICE.md)) · **Security**: Local CDP port binds strictly to **`127.0.0.1`** (never exposed to LAN or Internet)
 
-[![Version](https://img.shields.io/badge/Release-v0.2--rc2_Starburst_RC-ec4899.svg)](#v02-rc1-starburst--showcase-preview)
+[![Version](https://img.shields.io/badge/Release-v0.2--rc3_Starburst_RC-ec4899.svg)](#v02-rc1-starburst--showcase-preview)
 [![License: MIT](https://img.shields.io/badge/License-MIT_(Code)-7c5cff.svg)](./LICENSE)
 [![Zero Invasive](https://img.shields.io/badge/Injection-100%25_Zero--Invasive_CDP-38bdf8.svg)](#how-it-works)
 [![i18n](https://img.shields.io/badge/Localization-Optional_zh--CN_Pack-f472b6.svg)](#installation)
@@ -36,7 +36,7 @@ English | [简体中文](./README.md)
 
 ---
 
-## ✨ What's Inside (`v0.2-rc2`)
+## ✨ What's Inside (`v0.2-rc3`)
 
 One zero-dependency, **100% non-invasive** suite that transforms Google Antigravity's desktop UI via local Chrome DevTools Protocol (CDP) runtime injection — **never touching `Antigravity.app`, `Antigravity.exe`, or `app.asar`**.
 

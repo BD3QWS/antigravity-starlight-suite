@@ -6,16 +6,18 @@
   if (location.protocol === 'plugin:') return;
 
   const t = (zh, en) => withZh === false ? en : zh;
-  const STATE_KEY = '__agyStarPetRuntimeV5_1';
+  const SIZE_MIN = 72;
+  const SIZE_MAX = 225;
+  const STATE_KEY = '__agyStarPetRuntimeV5_2';
   const PREF_KEY = 'agyStarPetPrefsV3';
-  for (const oldKey of ['__agyStarPetRuntimeV1', '__agyStarPetRuntimeV2', '__agyStarPetRuntimeV3', '__agyStarPetRuntimeV4', '__agyStarPetRuntimeV5', STATE_KEY]) {
+  for (const oldKey of ['__agyStarPetRuntimeV1', '__agyStarPetRuntimeV2', '__agyStarPetRuntimeV3', '__agyStarPetRuntimeV4', '__agyStarPetRuntimeV5', '__agyStarPetRuntimeV5_1', STATE_KEY]) {
     try { window[oldKey]?.destroy?.(); } catch (_) {}
   }
 
   const DEFAULT_PREFS = {
     visible: true,
     pack: 'bust',       // 'bust' (A3 cool-porcelain :3) | 'coding' (HD coding chibi)
-    size: 108,          // 88 | 108 | 132
+    size: 108,          // 72..225 (continuous slider)
     bubbles: true,      // Manga oval thought bubble
     sfx: 'bubble',      // 'bubble' | 'wood' | 'off'
     volume: 50,         // 0..100
@@ -65,7 +67,7 @@
       return {
         visible: typeof p.visible === 'boolean' ? p.visible : DEFAULT_PREFS.visible,
         pack: p.pack === 'coding' ? 'coding' : 'bust',
-        size: [88, 108, 132].includes(Number(p.size)) ? Number(p.size) : DEFAULT_PREFS.size,
+        size: Number.isFinite(Number(p.size)) ? Math.min(SIZE_MAX, Math.max(SIZE_MIN, Math.round(Number(p.size)))) : DEFAULT_PREFS.size,
         bubbles: typeof p.bubbles === 'boolean' ? p.bubbles : DEFAULT_PREFS.bubbles,
         sfx: ['bubble', 'wood', 'off'].includes(p.sfx) ? p.sfx : DEFAULT_PREFS.sfx,
         volume: Number.isFinite(Number(p.volume)) ? Math.min(100, Math.max(0, Number(p.volume))) : DEFAULT_PREFS.volume,
@@ -602,9 +604,10 @@
     for (const b of menuEl.querySelectorAll('[data-pack]')) {
       b.classList.toggle('active', b.getAttribute('data-pack') === prefs.pack);
     }
-    for (const b of menuEl.querySelectorAll('[data-size]')) {
-      b.classList.toggle('active', Number(b.getAttribute('data-size')) === prefs.size);
-    }
+    const sizeVal = menuEl.querySelector('[data-role="size-val"]');
+    const sizeSlider = menuEl.querySelector('[data-role="size-slider"]');
+    if (sizeVal) sizeVal.textContent = `${prefs.size}px`;
+    if (sizeSlider && Number(sizeSlider.value) !== prefs.size) sizeSlider.value = String(prefs.size);
     for (const b of menuEl.querySelectorAll('[data-sfx]')) {
       b.classList.toggle('active', b.getAttribute('data-sfx') === prefs.sfx);
     }
@@ -705,12 +708,8 @@
       </div>
       <div class="agy-pet-m-label"><span>${t("音效音量", "Sound volume")}</span><span data-role="vol-val">${prefs.volume}%</span></div>
       <input type="range" class="agy-pet-m-slider" data-role="vol-slider" min="0" max="100" step="5" value="${prefs.volume}" />
-      <div class="agy-pet-m-label">${t("挂件尺寸", "Size")}</div>
-      <div class="agy-pet-m-row">
-        <button type="button" class="agy-pet-m-btn" data-size="88">${t("小", "Small")}</button>
-        <button type="button" class="agy-pet-m-btn" data-size="108">${t("中", "Medium")}</button>
-        <button type="button" class="agy-pet-m-btn" data-size="132">${t("大", "Large")}</button>
-      </div>
+      <div class="agy-pet-m-label"><span>${t("挂件尺寸", "Size")}</span><span data-role="size-val">${prefs.size}px</span></div>
+      <input type="range" class="agy-pet-m-slider" data-role="size-slider" min="72" max="225" step="1" value="${prefs.size}" />
       <div class="agy-pet-m-label">${t("漫画思考气泡", "Comic bubbles")}</div>
       <div class="agy-pet-m-row">
         <button type="button" class="agy-pet-m-btn" data-bub="on">${t("开启", "On")}</button>
@@ -833,6 +832,23 @@
       });
     }
 
+    const sizeSliderEl = menuEl.querySelector('[data-role="size-slider"]');
+    if (sizeSliderEl) {
+      sizeSliderEl.addEventListener('input', (e) => {
+        e.stopPropagation();
+        const nextSize = Math.min(SIZE_MAX, Math.max(SIZE_MIN, Math.round(Number(e.target.value))));
+        if (!Number.isFinite(nextSize)) return;
+        prefs.size = nextSize;
+        if (spriteBox) spriteBox.style.width = `${prefs.size}px`;
+        applyPosition();
+        syncThemeAndMenu();
+      });
+      sizeSliderEl.addEventListener('change', (e) => {
+        e.stopPropagation();
+        savePrefs(prefs);
+      });
+    }
+
     menuEl.addEventListener('click', (e) => {
       e.stopPropagation();
       const btn = e.target.closest('button');
@@ -854,12 +870,6 @@
           playSfx('press');
           setTimeout(() => playSfx('release'), 140);
         }
-      } else if (btn.hasAttribute('data-size')) {
-        prefs.size = Number(btn.getAttribute('data-size'));
-        savePrefs(prefs);
-        rebuildSpriteDOM();
-        applyPosition();
-        syncThemeAndMenu();
       } else if (btn.hasAttribute('data-bub')) {
         prefs.bubbles = btn.getAttribute('data-bub') === 'on';
         savePrefs(prefs);

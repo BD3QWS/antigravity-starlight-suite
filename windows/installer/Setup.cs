@@ -250,7 +250,7 @@ internal sealed partial class Setup : Form
         {
             if (remove) SetStatus("Uninstall could not finish.", "卸载未完成。");
             else SetStatus("Setup could not finish.", "安装未完成。");
-            MessageBox.Show(this, ex.Message, Text, MessageBoxButtons.OK, MessageBoxIcon.Error);
+            MessageBox.Show(this, FormatWorkerError(ex.Message), Text, MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
         finally
         {
@@ -332,6 +332,88 @@ internal sealed partial class Setup : Form
         {
             Directory.Delete(folder, true);
         }
+    }
+
+    private string FormatWorkerError(string raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            return T("Operation could not be completed. Please try again.", "操作未完成，请重试。");
+        }
+        if (raw.IndexOf("Antigravity stayed open", StringComparison.OrdinalIgnoreCase) >= 0)
+        {
+            return T(
+                "Antigravity still has an open window. Save your work, quit Antigravity completely (check the system tray if minimized), and retry.",
+                "Antigravity 仍有窗口未关闭。\n\n请先保存手头工作，完全退出 Antigravity（若最小化到右下角系统托盘，请右键托盘图标退出）后再点击重试。"
+            );
+        }
+        if (raw.IndexOf("Background Antigravity processes could not be closed", StringComparison.OrdinalIgnoreCase) >= 0)
+        {
+            return T(
+                "Background Antigravity processes could not be closed automatically. Quit Antigravity from the system tray or Task Manager (Ctrl+Shift+Esc), then retry.",
+                "检测到后台仍有 Antigravity 残留进程未能自动结束。\n\n请检查右下角系统托盘右键退出，或按 Ctrl + Shift + Esc 打开任务管理器结束所有 Antigravity 进程后再试。"
+            );
+        }
+        if (raw.IndexOf("Another Starlight setup is already running", StringComparison.OrdinalIgnoreCase) >= 0)
+        {
+            return T(
+                "Another Starlight Setup window is already running. Please close it first and retry.",
+                "已有另一个星穹安装向导正在运行，请先关闭后再试。"
+            );
+        }
+        if (raw.IndexOf("Node.js 18 or later is required", StringComparison.OrdinalIgnoreCase) >= 0)
+        {
+            return T(
+                "Node.js 18 or later is required. Install Node.js 18+ and run Setup again.",
+                "未检测到 Node.js 18 及以上版本。\n\n请先安装 Node.js（18+）后重新运行安装向导。"
+            );
+        }
+        if (raw.IndexOf("Antigravity.exe was not found", StringComparison.OrdinalIgnoreCase) >= 0)
+        {
+            return T(
+                "Antigravity.exe was not found. Browse to your installed Antigravity.exe path and retry.",
+                "未找到 Antigravity.exe。\n\n请在上方浏览并选择正确的 Antigravity 安装路径后重试。"
+            );
+        }
+        if (raw.IndexOf("Keep at least one wallpaper slot enabled", StringComparison.OrdinalIgnoreCase) >= 0)
+        {
+            return T(
+                "Keep at least one wallpaper slot enabled, or turn off the Wallpapers toggle.",
+                "请至少保留 1 个壁纸槽位开启，或者先关闭上方的「壁纸」开关。"
+            );
+        }
+        if (raw.IndexOf("Antigravity is already running", StringComparison.OrdinalIgnoreCase) >= 0)
+        {
+            return T(
+                "Antigravity is already running without Starlight enabled. Please quit Antigravity completely and retry.",
+                "检测到 Antigravity 正在独立运行。\n\n请先完全退出 Antigravity（包含托盘与后台进程），然后重新运行安装或通过桌面快捷方式启动。"
+            );
+        }
+        if (raw.IndexOf("Timed out waiting for CDP", StringComparison.OrdinalIgnoreCase) >= 0)
+        {
+            return T(
+                "Timed out waiting for Antigravity to start with Starlight. Ensure all old Antigravity processes are closed in Task Manager, then retry.",
+                "等待 Antigravity 加载星穹套件超时。\n\n如果仍有旧的后台进程残留，请按 Ctrl + Shift + Esc 在任务管理器中结束全部 Antigravity 进程后重试。"
+            );
+        }
+
+        var lines = raw.Replace("\r\n", "\n").Split('\n');
+        var clean = new List<string>();
+        foreach (string line in lines)
+        {
+            string s = line.Trim();
+            if (s.Length == 0) continue;
+            if (s.StartsWith("+ ") || s == "+" || s.StartsWith("所在位置") || s.StartsWith("At line:") || s.StartsWith("At ")) continue;
+            bool onlyTildes = true;
+            for (int i = 0; i < s.Length; i++)
+            {
+                if (s[i] != '~' && s[i] != ' ') { onlyTildes = false; break; }
+            }
+            if (onlyTildes) continue;
+            if (!clean.Contains(s)) clean.Add(s);
+            if (clean.Count >= 8) break;
+        }
+        return clean.Count > 0 ? string.Join(Environment.NewLine, clean.ToArray()) : raw.Trim();
     }
 
     private static string Quote(string path)
