@@ -784,7 +784,7 @@
       html.style.setProperty('--agy-star-accent', '#8e6ce2');
       html.style.setProperty('--agy-star-border', 'rgba(150, 124, 218, 0.14)');
       html.style.setProperty('--agy-star-popover-bg', 'rgba(255, 253, 255, 0.92)');
-      html.style.setProperty('--agy-star-composer-bg', `rgba(255, 253, 255, ${sc(0.04)})`);
+      html.style.setProperty('--agy-star-composer-bg', `rgba(255, 253, 255, ${sc(darkOnLight ? 0.16 : 0.04)})`);
       html.style.setProperty('--agy-star-composer-border', 'rgba(142, 112, 224, 0.44)');
       html.style.setProperty('--agy-star-bubble-bg', `rgba(255, 253, 255, ${sc(0.17)})`);
       html.style.setProperty('--agy-star-bubble-border', 'rgba(168, 142, 236, 0.28)');
@@ -1128,7 +1128,7 @@
             const kind = lum < 92 ? 'primary' : 'muted';
             saved.push([el, 'data-agy-star-ink', null]);
             el.setAttribute('data-agy-star-ink', kind);
-          } else if (autoInkMode === 'to-dark' && lum > 155) {
+          } else if (autoInkMode === 'to-dark' && lum > 120) {
             const effBgLum = findOpaqueBgLum(el);
             if (effBgLum !== null && effBgLum < 80) continue;
             const kind = lum > 205 ? 'primary' : 'muted';
