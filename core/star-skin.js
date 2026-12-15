@@ -286,18 +286,43 @@
         border-radius: 8px;
       }
 
-      /* Unified translucent top bar (zero breadcrumb title bubble) */
-      html.agy-star-on :is(header, .titlebar, [role="tablist"]) {
+      /* Unified translucent top bar (zero breadcrumb title bubble, seamless window controls & legible actions) */
+      html.agy-star-on :is(header, .titlebar, [role="tablist"], [data-agy-star-topbar]) {
         background-color: var(--agy-star-header-bg) !important;
-        backdrop-filter: blur(16px) saturate(125%) !important;
-        -webkit-backdrop-filter: blur(16px) saturate(125%) !important;
+        backdrop-filter: blur(16px) saturate(130%) !important;
+        -webkit-backdrop-filter: blur(16px) saturate(130%) !important;
         border-color: var(--agy-star-border) !important;
+        color: var(--agy-star-header-ink);
+        --foreground: var(--agy-star-header-ink);
+        --muted-foreground: var(--agy-star-header-muted);
+        --secondary-foreground: var(--agy-star-header-ink);
       }
-      html.agy-star-on :is(header, .titlebar, [data-testid="breadcrumb-segment"], [data-testid="breadcrumb-segment"] *) {
+      html.agy-star-on :is([data-agy-star-topbar], header, .titlebar) *:not([role="menu"], [role="listbox"], [role="dialog"], [role="tooltip"], [role="menu"] *, [role="listbox"] *, [role="dialog"] *, [role="tooltip"] *, [class*="bg-primary"], [class*="bg-blue"]),
+      html.agy-star-on :is([data-agy-star-topbar], header, .titlebar) *::before,
+      html.agy-star-on :is([data-agy-star-topbar], header, .titlebar) *::after,
+      html.agy-star-on :is([data-testid="breadcrumb-segment"], [data-testid="breadcrumb-segment"] *) {
         background-color: transparent !important;
         background-image: none !important;
+        backdrop-filter: none !important;
+        -webkit-backdrop-filter: none !important;
         box-shadow: none !important;
         border-color: transparent !important;
+      }
+      html.agy-star-on :is(header, .titlebar, [data-agy-star-topbar]) :is(button, a, [role="button"]):not([class*="bg-primary"]):not([class*="bg-blue"]) {
+        color: var(--agy-star-header-ink) !important;
+        text-shadow: var(--agy-star-header-shadow);
+      }
+      html.agy-star-on :is(header, .titlebar, [data-agy-star-topbar]) :is(button, a, [role="button"]):not([class*="bg-primary"]):not([class*="bg-blue"]) svg {
+        filter: var(--agy-star-header-icon-shadow);
+      }
+      html.agy-star-on :is(header, .titlebar, [data-agy-star-topbar]) :is(button, a, [role="button"]):not([class*="bg-primary"]):not([class*="bg-blue"]):hover {
+        background-color: var(--agy-star-hover-bg) !important;
+        border-radius: 6px;
+      }
+      html.agy-star-on :is(header, .titlebar, [data-agy-star-topbar]) button:is([aria-label*="Close" i], [aria-label*="关闭"]):hover {
+        background-color: rgba(232, 17, 35, 0.85) !important;
+        color: #ffffff !important;
+        border-radius: 0;
       }
 
       /* Popovers, dropdowns & Settings dialogs */
@@ -420,7 +445,7 @@
 
       /* True Full-Transparent Mode (v12): AI replies, user messages, composer input, sidebar, header & right pane ALL glassless & transparent! */
       html.agy-star-on[data-agy-star-mode="transparent"] [data-agy-star-sidebar],
-      html.agy-star-on[data-agy-star-mode="transparent"] :is(header, .titlebar, [role="tablist"]),
+      html.agy-star-on[data-agy-star-mode="transparent"] :is(header, .titlebar, [role="tablist"], [data-agy-star-topbar]),
       html.agy-star-on[data-agy-star-mode="transparent"] [data-agy-star-rightpane] {
         background-color: transparent !important;
         background-image: none !important;
@@ -807,7 +832,11 @@
       html.style.setProperty('--agy-star-base', '#0c0a18');
       html.style.setProperty('--agy-star-sidebar-bg', `rgba(14, 11, 26, ${sc(0.32)})`);
       html.style.setProperty('--agy-star-sidebar-action-bg', 'rgba(22, 16, 42, 0.96)');
-      html.style.setProperty('--agy-star-header-bg', `rgba(14, 11, 26, ${sc(0.24)})`);
+      html.style.setProperty('--agy-star-header-bg', `rgba(14, 11, 26, ${sc(0.46)})`);
+      html.style.setProperty('--agy-star-header-ink', '#f5f1ff');
+      html.style.setProperty('--agy-star-header-muted', 'rgba(236, 229, 255, 0.88)');
+      html.style.setProperty('--agy-star-header-shadow', '0 1px 2px rgba(8, 5, 20, 0.72)');
+      html.style.setProperty('--agy-star-header-icon-shadow', 'drop-shadow(0 1px 2px rgba(8, 5, 20, 0.72))');
       html.style.setProperty('--agy-star-hover-bg', 'rgba(186, 160, 255, 0.15)');
       html.style.setProperty('--agy-star-selected-bg', 'rgba(154, 122, 242, 0.26)');
       html.style.setProperty('--agy-star-accent', '#c2a6ff');
@@ -826,7 +855,11 @@
       html.style.setProperty('--agy-star-base', '#f6f2ff');
       html.style.setProperty('--agy-star-sidebar-bg', `rgba(248, 244, 255, ${sc(0.26)})`);
       html.style.setProperty('--agy-star-sidebar-action-bg', 'rgba(244, 238, 255, 0.96)');
-      html.style.setProperty('--agy-star-header-bg', `rgba(248, 244, 255, ${sc(0.20)})`);
+      html.style.setProperty('--agy-star-header-bg', `rgba(248, 244, 255, ${sc(0.42)})`);
+      html.style.setProperty('--agy-star-header-ink', '#1f1936');
+      html.style.setProperty('--agy-star-header-muted', 'rgba(45, 34, 74, 0.88)');
+      html.style.setProperty('--agy-star-header-shadow', '0 1px 2px rgba(255, 255, 255, 0.75)');
+      html.style.setProperty('--agy-star-header-icon-shadow', 'drop-shadow(0 1px 2px rgba(255, 255, 255, 0.75))');
       html.style.setProperty('--agy-star-hover-bg', 'rgba(148, 118, 230, 0.12)');
       html.style.setProperty('--agy-star-selected-bg', 'rgba(148, 114, 236, 0.18)');
       html.style.setProperty('--agy-star-accent', '#8e6ce2');
@@ -902,6 +935,71 @@
       }
     }
     tagSidebarActionOverlays();
+
+    // 0a. Tag the actual Electron top bar / titlebar container & clear ALL opaque neutral corner control boxes
+    for (const el of root.querySelectorAll('header, .titlebar, [role="tablist"], div, nav')) {
+      if (el.closest(PROTECT_SEL) || el.matches('[data-agy-star-sidebar], [data-agy-star-topbar]') || el.closest('[data-agy-star-sidebar], [data-agy-star-topbar]')) continue;
+      if (el.querySelector('.surface-composer, [aria-label="Agent response"], [aria-label="智能体回复"]')) continue;
+      const r = el.getBoundingClientRect();
+      if (r.top < -2 || r.top > 6 || r.height < 28 || r.height > 60 || r.width < Math.min(360, innerWidth * 0.45)) continue;
+      if (!el.querySelector('button, [role="button"], [data-testid="breadcrumb-segment"]')) continue;
+      const cs = getComputedStyle(el);
+      const isTopStrip = r.right >= innerWidth - 180 || cs.webkitAppRegion === 'drag' || el.matches('header, .titlebar, [role="tablist"]') || Boolean(el.querySelector('[data-testid="breadcrumb-segment"]'));
+      if (isTopStrip) {
+        mark(el, 'data-agy-star-topbar');
+        seen.add(el);
+      }
+    }
+    const cornerScopes = [root];
+    if (document.body) {
+      for (const child of document.body.children) {
+        if (child === root || child.hasAttribute('data-agy-star-ui')) continue;
+        if (child.tagName === 'SCRIPT' || child.tagName === 'STYLE' || child.tagName === 'LINK' || child.tagName === 'CANVAS') continue;
+        if (child.id && child.id.startsWith('agy-star-')) continue;
+        cornerScopes.push(child);
+      }
+    }
+    let hasTopRightBar = false;
+    for (const tb of root.querySelectorAll('[data-agy-star-topbar]')) {
+      if (tb.getBoundingClientRect().right >= innerWidth - 24) {
+        hasTopRightBar = true;
+        break;
+      }
+    }
+    if (!hasTopRightBar) {
+      for (const scope of cornerScopes) {
+        const ctrlNodes = scope === root
+          ? scope.querySelectorAll('div, section, nav, header')
+          : [scope, ...scope.querySelectorAll('div, section, nav, header')];
+        for (const el of ctrlNodes) {
+          if (el === root || el.closest(`${PROTECT_SEL}, [data-agy-star-sidebar], [data-agy-star-topbar]`)) continue;
+          const r = el.getBoundingClientRect();
+          if (r.top < -2 || r.top > 6 || r.height < 28 || r.height > 60 || r.width < 72 || r.width > 220 || r.right < innerWidth - 24) continue;
+          if (!el.querySelector('button, [role="button"]')) continue;
+          mark(el, 'data-agy-star-topbar');
+          seen.add(el);
+          break;
+        }
+      }
+    }
+    for (const scope of cornerScopes) {
+      const cornerNodes = scope === root
+        ? scope.querySelectorAll('div, section, button, aside, nav, span')
+        : [scope, ...scope.querySelectorAll('div, section, button, aside, nav, span')];
+      for (const el of cornerNodes) {
+        if (el === root || seen.has(el)) continue;
+        if (el.closest(`${PROTECT_SEL}, [role="tooltip"], [data-agy-star-sidebar], [data-agy-star-topbar], .surface-composer`)) continue;
+        const r = el.getBoundingClientRect();
+        if (r.top < -2 || r.top > 56 || r.height < 16 || r.height > 64 || r.width < 16 || r.width > 320) continue;
+        const bgc = parseRgba(getComputedStyle(el).backgroundColor);
+        if (!bgc || bgc.a < 0.55) continue;
+        const spread = Math.max(bgc.r, bgc.g, bgc.b) - Math.min(bgc.r, bgc.g, bgc.b);
+        if (spread <= 28) {
+          mark(el, 'data-agy-star-clear');
+          seen.add(el);
+        }
+      }
+    }
 
     // 0b. Clear any opaque wrapper shells immediately around .surface-composer so input box is truly translucent!
     for (const comp of root.querySelectorAll('.surface-composer')) {
@@ -992,8 +1090,8 @@
     for (const el of wrappers) {
       if (seen.has(el) || el.closest(PROTECT_SEL)) continue;
       if (el.hasAttribute('data-agy-star-rightpane') || el.closest('[data-agy-star-rightpane]')) continue;
-      if (el.matches('.bg-sidebar, aside, nav, [role="navigation"], header, .titlebar, .surface-composer, .surface-composer-card, .agy-sheet, [data-testid="user-message-bubble"], .agy-user-bubble, .agy-user-bubble-frame, button, [role="button"]')) continue;
-      if (el.closest('.surface-composer, .bg-sidebar, aside, nav, [role="navigation"], [data-testid="user-message-bubble"], .agy-user-bubble, .agy-user-bubble-frame')) continue;
+      if (el.matches('.bg-sidebar, aside, nav, [role="navigation"], header, .titlebar, [data-agy-star-topbar], .surface-composer, .surface-composer-card, .agy-sheet, [data-testid="user-message-bubble"], .agy-user-bubble, .agy-user-bubble-frame, button, [role="button"]')) continue;
+      if (el.closest('[data-agy-star-topbar], .surface-composer, .bg-sidebar, aside, nav, [role="navigation"], [data-testid="user-message-bubble"], .agy-user-bubble, .agy-user-bubble-frame')) continue;
       const cs = getComputedStyle(el);
       if (cs.position === 'fixed') continue;
       const z = Number(cs.zIndex);
@@ -1008,7 +1106,7 @@
 
     // 5. DSH-style per-line / per-paragraph AI text bubbles (v11: resilient to Antigravity v2.36+ DOM renames & React re-renders!)
     const USER_MSG_SEL = '[data-testid="user-message-bubble"], .agy-user-bubble, .agy-user-bubble-frame, [data-testid="user-input-step"], [aria-label="User message"], [aria-label="用户消息"]';
-    const AI_LINE_EXCLUDE_SEL = `${PROTECT_SEL}, ${USER_MSG_SEL}, [data-agy-star-sidebar], [data-agy-star-rightpane], .bg-sidebar, aside, nav, [role="navigation"], header, .titlebar, [role="tablist"], .surface-composer, form, [contenteditable="true"], [data-agy-slogan-host], pre, table, button, [role="button"], .files-changed-header, [data-testid="cleared-step-notice"], [data-testid="cascade-system-message-toolbar"]`;
+    const AI_LINE_EXCLUDE_SEL = `${PROTECT_SEL}, ${USER_MSG_SEL}, [data-agy-star-sidebar], [data-agy-star-topbar], [data-agy-star-rightpane], .bg-sidebar, aside, nav, [role="navigation"], header, .titlebar, [role="tablist"], .surface-composer, form, [contenteditable="true"], [data-agy-slogan-host], pre, table, button, [role="button"], .files-changed-header, [data-testid="cleared-step-notice"], [data-testid="cascade-system-message-toolbar"]`;
 
     const tagAiLinesIn = (container) => {
       let tagged = 0;
