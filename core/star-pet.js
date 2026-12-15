@@ -8,9 +8,9 @@
   const t = (zh, en) => withZh === false ? en : zh;
   const SIZE_MIN = 72;
   const SIZE_MAX = 225;
-  const STATE_KEY = '__agyStarPetRuntimeV5_8';
+  const STATE_KEY = '__agyStarPetRuntimeV6_0';
   const PREF_KEY = 'agyStarPetPrefsV3';
-  for (const oldKey of ['__agyStarPetRuntimeV1', '__agyStarPetRuntimeV2', '__agyStarPetRuntimeV3', '__agyStarPetRuntimeV4', '__agyStarPetRuntimeV5', '__agyStarPetRuntimeV5_1', '__agyStarPetRuntimeV5_2', '__agyStarPetRuntimeV5_3', '__agyStarPetRuntimeV5_4', '__agyStarPetRuntimeV5_5', '__agyStarPetRuntimeV5_6', '__agyStarPetRuntimeV5_7', STATE_KEY]) {
+  for (const oldKey of ['__agyStarPetRuntimeV1', '__agyStarPetRuntimeV2', '__agyStarPetRuntimeV3', '__agyStarPetRuntimeV4', '__agyStarPetRuntimeV5', '__agyStarPetRuntimeV5_1', '__agyStarPetRuntimeV5_2', '__agyStarPetRuntimeV5_3', '__agyStarPetRuntimeV5_4', '__agyStarPetRuntimeV5_5', '__agyStarPetRuntimeV5_6', '__agyStarPetRuntimeV5_7', '__agyStarPetRuntimeV5_8', STATE_KEY]) {
     try { window[oldKey]?.destroy?.(); } catch (_) {}
   }
 
@@ -31,30 +31,172 @@
     'wood':   { press: 'star_wood_press',   release: 'star_wood_release',   gain: 0.45 }
   };
 
+  // === Starlight Cat 2.0 Bilingual Multi-Context Quote Bank (110+ lines, Deck-Shuffled, Zero-Repeat) ===
   const PET_LINES = [
-    t("哦喵喵...", "Meow..."),
-    t("终于上当了！", "Got you!"),
-    t("写代码让我意识到时间是可以被浪费的...", "Coding is a very efficient way to lose track of time."),
-    t("星语猫正在默默盯着你的每一行代码...", "I am quietly watching every line of code."),
-    t("只要不运行测试，Bug 就处于量子叠加态。", "Until you run the tests, the bug is in superposition."),
-    t("摸摸头，今天代码一次跑通喵 :3", "One head pat for a clean first run :3"),
-    t("喝口水吧，屏幕都要被你盯穿了...", "Time for a sip of water and a screen break."),
-    t("和隔壁鲸鱼娘一起在线监工中...", "My whale friend and I are keeping an eye on things."),
-    t("捏起来手感不错吧，还想再捏一下？", "That felt squishy. Another squeeze?"),
-    t("你知道吗，宇宙垃圾只增不减，这是内存泄漏。", "Space junk keeps piling up. Sounds like a memory leak.")
+    t('哦喵喵...', 'Meow...'),
+    t('终于上当了！', 'Gotcha!'),
+    t('看不懂，先瞎编个公式应付下主人（划掉）', 'No clue, making up a star formula—jk!'),
+    t('和隔壁蓝色大肥鱼一起在线监工中...', 'Supervising with the big blue whale next door...'),
+    t('写代码让我意识到，时间原来是可以挥霍的...', 'Coding is such a classy way to lose track of time...'),
+    t('只要不运行测试，Bug 就永远处于量子叠加态。', 'Skip the tests and every bug stays in superposition.'),
+    t('你知道吗，宇宙垃圾只增不减，这叫内存泄漏。', 'Space junk keeps growing—classic memory leak.'),
+    t('星语猫正在默默审视你的每一行缩进...', 'Quietly judging every single indentation...'),
+    t('摸摸头，今天提交一次过审、全绿灯喵 :3', 'Head pat for an all-green build today :3'),
+    t('喝口水吧，屏幕都要被你的眼神盯穿了...', 'Sip some water before you stare through the screen.'),
+    t('捏起来手感不错吧，要不再捏一下试试弹性？', 'Pretty squishy, right? Care for another squeeze?'),
+    t('刚刚那段代码很帅，虽然我没看懂喵 :3', 'That code looked super clean—no idea what it does :3'),
+    t('本地跑得好好的，线上炸了那一定是宇宙射线！', 'Worked on my machine! Must be cosmic rays.'),
+    t('大胆！竟敢在干活时间摸一只认真发呆的星猫！', 'How dare you pat a cat who is busy zoning out!'),
+    t('再摸要收费啦，一次两根小鱼干，概不赊账。', 'Extra pats cost two dried fish. No tabs!'),
+    t('警告：检测到人类摸鱼，本猫决定加入摸鱼！', 'Slacking detected! Joining you immediately!'),
+    t('我假装在看日志，其实在看你什么时候发零食。', 'Pretending to read logs while waiting for treats.'),
+    t('代码越写越长，但我猫毛永远蓬松喵！', 'Codebase grows wild, yet my fur stays fluffy!'),
+    t('盯着我也不会编译更快……好吧会可爱一点。', 'Staring at me won\'t speed up builds—just adds cuteness.'),
+    t('刚刚划过一颗流星，我帮你许愿今天零报错！', 'Saw a shooting star and wished you zero errors!'),
+    t('反重力力场已开启，保证主人血压绝不超标！', 'Antigravity shield up—keeping your blood pressure low!'),
+    t('人类真神奇：想改 1 行，结果调了 3 小时样式。', 'Planned a 1-line tweak, spent 3 hours polishing CSS.'),
+    t('嘘……小声点，别把刚捉住的 Bug 吓跑啦！', 'Shhh... don\'t scare the bug we just cornered!'),
+    t('我的尾巴正在接收宇宙算力信号，别乱拽！', 'My tail is a cosmic antenna—hands off!'),
+    t('把 TODO 留给明天，明天的自己就会解决（才怪）。', 'Leave a TODO for tomorrow-you. Totally works (not).'),
+    t('这叫重构？这叫给旧 Bug 换套精装房喵。', 'Refactoring? More like giving old bugs a luxury condo.'),
+    t('别看我只是挂件，情绪价值值一千万 Token！', 'Tiny widget, ten million tokens of emotional support!'),
+    t('呼噜呼噜……顺着毛再摸两下就原谅你没夸我。', 'Purr... two more pats and all is forgiven.'),
+    t('猜猜我紫瞳和金瞳，哪只先看到你的拼写错？', 'Guess which eye spotted your typo first?'),
+    t('发版前记得语法检查，本猫不想半夜陪回滚！', 'Run your checks before pushing—no midnight rollbacks!'),
+    t('不小心把一颗星星踩扁了，装作没看见好了…', 'Oops, stepped on a star... pretending nothing happened.'),
+    t('主人，你是不是卡住了？要不要重启一下大脑？', 'Stuck? Have you tried rebooting your brain?'),
+    t('今天也是把 Antigravity 美化到脚趾尖的一天！', 'Polishing Antigravity from head to toe today!'),
+    t('听说给猫娘加鸡腿，模型推理智商会 +20%！', 'Rumor says extra treats boost reasoning IQ by 20%!'),
+    t('检测到绝妙灵感正在逼近，快记进输入框喵！', 'Brilliant idea incoming—type it in fast!'),
+    t('我宣布：此刻起允许你带薪摸猫三分钟！', 'Decree: three minutes of paid cat-petting break!'),
+    t('偶尔停下来看看星空和输入栏，效率更高哦～', 'Pause and admire the starlight—boosts focus!'),
+    t('本猫掐指一算，你下一条 Prompt 必出神作！', 'My paws sense a masterpiece in your next prompt!')
   ];
 
+  // Low-probability inner monologue / whispers (italic lavender-gray style)
+  const ASIDE_LINES = [
+    t('「小声：主人又在和同一个 Bug 较劲，不敢出声…」', '(whisper: fighting the same bug again... staying quiet)'),
+    t('「内心：偷偷瞄了眼周额度……还是别告诉他了。」', '(inner thought: peeked at weekly quota... better not say)'),
+    t('「嘀咕：再点我两下，就把输入栏的星星全吃掉。」', '(mutter: two more pokes and I eat the composer stars)'),
+    t('「心想：为什么人类半夜的脑洞比白天野十倍？」', '(thinking: why are midnight ideas 10x wilder?)'),
+    t('「记账：今天被捏了这么多次，晚上得加三盒罐头。」', '(mental note: that\'s three extra cans of tuna tonight)'),
+    t('「偷瞄：哇，这波改完居然真顺眼，勉强 80 分喵。」', '(peeking: okay, that tweak actually looks 8/10!)'),
+    t('「发呆：反重力要是失效，我会不会栽进任务栏？」', '(zoning out: if antigravity fails, do I hit the dock?)'),
+    t('「吐槽：别再说“就改最后一行”了，第五遍啦！」', '(aside: "just one last line"—said for the 5th time!)'),
+    t('「秘密：其实输入栏那只星鹤是我托关系请来的～」', '(secret: I personally invited that starlight crane~)'),
+    t('「小声：主人今天写完代码，应该会早点睡吧…」', '(softly: surely they\'ll sleep early after this commit...)')
+  ];
+
+  // Time-of-day aware lines
+  const TIME_LINES = {
+    lateNight: [
+      t('都凌晨了还不睡！我黑眼圈都要比你重啦！', 'Past midnight! My dark circles are beating yours!'),
+      t('深夜自带灵感 Buff，但明天早起会遭报应哦喵…', 'Midnight buff is real, so is tomorrow\'s alarm...'),
+      t('这么晚还亮着灯，还好星海和本猫都陪着你～', 'Burning the midnight oil? Starlight and I are with you~'),
+      t('熬夜掉毛警告！写完这波就去睡觉好不好？', 'Late-night shedding alert! Sleep after this commit?'),
+      t('凌晨的星穹最安静，最适合写出神级代码。', 'The quietest sky makes the sharpest code.'),
+      t('夜猫子模式启动！但别忘了喝口温水喵 :3', 'Night-owl mode on! Remember a warm sip of water :3')
+    ],
+    morning: [
+      t('早安喵 :3 咖啡泡好了吗？星轨已就位！', 'Morning :3 Coffee ready? Star orbits aligned!'),
+      t('新的一天，先祝你第一条命令直接 exit 0！', 'Fresh day! Wishing your first command an instant exit 0!'),
+      t('早上好呀，今天的灵感额度还是满满的！', 'Good morning! Creativity quota is at 100%!'),
+      t('晨光星海上线～今天打算折腾什么新魔法？', 'Morning starlight online~ What magic are we building?')
+    ],
+    noon: [
+      t('饭点到啦！代码跑再快也不如干饭重要！', 'Lunchtime! No benchmark beats a warm meal!'),
+      t('中午犯困了吗？和我一起趴右下角眯十分钟～', 'Midday slump? Take a 10-minute catnap with me~'),
+      t('吃饱了才有力气写新 Bug 呀（不是）。', 'Fuel up so we can write brand-new bugs—jk!')
+    ],
+    evening: [
+      t('天黑啦，星海进入最佳观赏期，今天辛苦咯喵！', 'Nightfall! Peak starlight hours—great work today!'),
+      t('晚风星光正好，本猫给你点亮两颗流星打气～', 'Evening breeze and two lucky meteors just for you~'),
+      t('还没收工吗？摸一下猫头回回血再战！', 'Still shipping? Pat my head for instant HP recovery!')
+    ]
+  };
+
+  // Lines when poked WHILE AI is actively working
+  const BUSY_POKE_LINES = [
+    t('别戳别戳！键盘都要被我敲冒烟啦！', 'Hey! My mini keyboard is practically smoking here!'),
+    t('正在全力搬砖呢，打断我可是会掉 Token 的！', 'Full-speed coding! Interruptions cost bonus tokens!'),
+    t('呜哇——手滑多敲了个分号！都怪你突然捏我！', 'Whoa—you made me type an extra semicolon!'),
+    t('稳住！算力正在疯狂燃烧，本猫全速护航中！', 'Hold tight! Compute engines roaring at max warp!'),
+    t('忙着敲代码呢！等我敲完这行再摸头喵！', 'Busy typing! Head pats right after this line!'),
+    t('爪子都快敲出火星子了，一会儿记得夸我！', 'Paws flying at 200 WPM—don\'t forget to praise me!'),
+    t('正在把你的绝妙脑洞翻译成宇宙级优雅代码…', 'Translating your wild idea into clean cosmic code...'),
+    t('别急别急，好饭不怕晚，好代码马上出炉～', 'Hang on, gourmet code takes a few more seconds~'),
+    t('全力运转中！闲杂手指请勿拍打加班猫娘！', 'Do not tap the glass—overtime cat at work!'),
+    t('嘶……这段逻辑有点绕，让我托腮再盯两秒…', 'Hmm... tricky logic, give me two seconds to squint...'),
+    t('在干活在干活！绝对没有偷偷切窗口刷剧！', 'Totally working! Definitely not peeking at cat videos!'),
+    t('星轨满载运行中，稍候片刻马上交卷喵 :3', 'Orbits at full load—delivering shortly :3')
+  ];
+
+  // Rapid-poke flustered / tsundere lines
   const SAD_LINES = [
-    t("别戳啦！呆毛要被戳歪了...", "Hey, mind the hair!"),
-    t("呜...再戳我就躲起来了哦", "One more poke and I am hiding."),
-    t("轻一点嘛，头都晕了...", "Gently, please. I am getting dizzy.")
+    t('别戳啦！呆毛要被你戳成天线了...', 'Hey! My ahoge is turning into an antenna...'),
+    t('呜...再戳我就躲进侧边栏不出来啦！', 'One more poke and I\'m hiding in the sidebar!'),
+    t('轻一点嘛，头都晃出重影了...', 'Gently please! I\'m seeing double stars...'),
+    t('用户彻底怒了（才怪，是本猫彻底晕了！）', 'Cat dizzy meter at 100%! Send help!'),
+    t('爆了爆了！猫娘 CPU 过热降频警告！', 'Thermal throttling! Cat CPU overheating!'),
+    t('停手啊喂！再连点就要触发防沉迷机制了！', 'Whoa! Rapid clicks triggered anti-poke cooldown!'),
+    t('我不是青轴机械键盘呀，别拿我练手速喵！', 'I\'m a cat, not a clicky mechanical switch!'),
+    t('呜呜……猫耳都被捏扁了，快吹口气复原！', 'Hey, you squished my ears flat!'),
+    t('手速这么快怎么不去写 Vim，净欺负本猫！', 'With that APM, go master Vim instead of poking me!'),
+    t('再戳一下我就假装 503 Overloaded 罢工！', 'One more tap and I\'m throwing 503 Overloaded!'),
+    t('好啦知道你喜欢捏我，但歇两秒行不行嘛…', 'Okay, I know I\'m squishy—breathe for two seconds!'),
+    t('呆毛抗议！强烈抗议高频暴力揉搓！', 'Official protest against high-frequency head boops!'),
+    t('呜哇头晕目眩……星海都在我眼前转圈了…', 'Dizzy... the whole starfield is spinning!'),
+    t('再捏就要变身流体液态猫滑出屏幕啦！', 'Keep squishing and I\'ll melt into liquid cat!')
   ];
 
+  // Task completion celebration lines
   const DONE_LINES = [
-    t("搞定啦喵 :3", "All done, meow :3"),
-    t("写好啦，快来看看！", "Ready for you to review!"),
-    t("任务完成，快夸夸我！", "Task complete. Did I do well?")
+    t('搞定啦喵 :3 快来看看成色！', 'All done :3 Come inspect the polish!'),
+    t('写好啦，这次本猫自评 80 分起跳！', 'Ready! Solid 8/10 at minimum, if I say so myself!'),
+    t('任务完成！快夸夸我，顺便赏两根小鱼干～', 'Task complete! Praise and fish treats accepted~'),
+    t('叮咚！星穹快递已送达，请主人验收代码！', 'Ding-dong! Starlight delivery ready for review!'),
+    t('收工收工！合上电脑伸个大懒腰喵～', 'Wrapping up! Closing laptop for a big cat stretch~'),
+    t('丝滑落幕！这波操作够不够优雅？', 'Clean landing! How smooth was that?'),
+    t('报告主人，全部跑通，一颗多余 Bug 都没留！', 'Mission clear—not a single stray bug left behind!'),
+    t('完成啦！可以继续提下一个奇思妙想咯～', 'Finished! Ready for your next brilliant idea~'),
+    t('叮！算力燃料完美转化，快验收成果吧！', 'Compute converted into pure craftsmanship—take a look!'),
+    t('搞定收队！刚才敲键盘差点把爪子敲热了喵～', 'Done! My paws nearly overheated typing that~'),
+    t('大功告成！本猫宣布本次构建全绿灯！', 'Victory! Declaring this run officially all-green!'),
+    t('好耶！终于可以合上小电脑歇一下下啦 :3', 'Yay! Time to tuck away the mini laptop :3'),
+    t('交卷啦！要是满意就再摸摸本猫的头吧～', 'Submitted! Pat my head if you like the result~'),
+    t('任务圆满落幕，星鹤与星蝶一起为你鼓掌！', 'Flawless finish—both crane and butterfly approve!')
   ];
+
+  // Drag-and-drop landing lines
+  const DRAG_LINES = [
+    t('哇呀——起飞了！反重力生效中！', 'Wheee—liftoff! Antigravity engaged!'),
+    t('换个风水宝地继续监工喵 :3', 'Claiming a new vantage point to supervise :3'),
+    t('落地成功！这个视角看你的代码刚刚好～', 'Touchdown! Great view of your code from here~'),
+    t('把我搬来搬去的，我可不是桌面图标呀喂！', 'Hey, I\'m a starlight cat, not a desktop shortcut!'),
+    t('贴边站好！保证绝不挡你一个字！', 'Docked cleanly—promise not to block a single letter!'),
+    t('咻——安全降落，猫尾平稳着陆！', 'Whoosh—smooth four-paw landing!'),
+    t('这里视野真不错，还能顺便盯紧输入栏！', 'Nice spot—I can keep an eye on the composer too!'),
+    t('新据点占领完毕，随时待命喵！', 'New perch secured and standing by!')
+  ];
+
+  const WELCOME_LINES = [
+    t('哦喵喵...我从星海里钻回来啦！', 'Meow... back from the starfield!'),
+    t('听到召唤，星语猫光速闪现！', 'Summoned! Arriving at light speed!'),
+    t('回来啦喵 :3 刚刚有没有偷偷想我？', 'I\'m back :3 Did you miss me?'),
+    t('星猫归位！继续守护你的工作台！', 'Starlight cat reporting back for duty!'),
+    t('叮咚～你的专属星穹挂件已重新上线！', 'Ding~ Your cosmic companion is back online!')
+  ];
+
+  const PACK_LINES = {
+    coding: [
+      t('小电脑已掏出，全身星猫随时待命喵！', 'Mini laptop ready—full-body mode active!'),
+      t('切换全身工作态！有活儿随时叫我敲代码～', 'Full-body coding mode on! Ready to ship~')
+    ],
+    bust: [
+      t('变回冷白大头 :3 主打一个清冷卖萌～', 'Back to classic :3 portrait mode~'),
+      t('大头看板模式就位，捏捏手感更佳哦！', 'Classic squishy portrait ready for pats!')
+    ]
+  };
 
   function readCookie(name) {
     try {
@@ -373,6 +515,12 @@
         font-size: 14px !important;
         font-weight: 600 !important;
       }
+      #agy-star-pet-bubble.aside-text .agy-pet-bubble-txt {
+        font-style: italic !important;
+        color: #6b6396 !important;
+        font-size: 11.5px !important;
+        line-height: 1.36 !important;
+      }
 
       #agy-star-pet-menu {
         position: absolute !important;
@@ -513,20 +661,52 @@
     document.head.appendChild(styleEl);
   }
 
-  function pickRandomLine(pool) {
-    if (!pool.length) return '';
-    let idx = Math.floor(Math.random() * pool.length);
-    if (pool.length > 1 && idx === lastLineIdx) idx = (idx + 1) % pool.length;
-    lastLineIdx = idx;
+  // Fisher-Yates deck shuffler per pool: guarantees zero repeats until the entire bank is cycled
+  const lineDecks = new Map();
+  const lastDeckPick = new Map();
+  function pickFromDeck(key, pool) {
+    if (!pool || !pool.length) return '';
+    if (pool.length === 1) return pool[0];
+    let deck = lineDecks.get(key);
+    if (!deck || deck.length === 0) {
+      deck = pool.map((_, i) => i);
+      for (let i = deck.length - 1; i > 0; i -= 1) {
+        const j = Math.floor(Math.random() * (i + 1));
+        const tmp = deck[i];
+        deck[i] = deck[j];
+        deck[j] = tmp;
+      }
+      const prev = lastDeckPick.get(key);
+      if (deck[deck.length - 1] === prev && deck.length > 1) {
+        const tmp = deck[deck.length - 1];
+        deck[deck.length - 1] = deck[0];
+        deck[0] = tmp;
+      }
+      lineDecks.set(key, deck);
+    }
+    const idx = deck.pop();
+    lastDeckPick.set(key, idx);
     return pool[idx];
   }
 
-  function showBubble(text, durationMs = 3100) {
+  function pickTimeContextLine() {
+    const h = new Date().getHours();
+    if (h >= 0 && h < 5) return pickFromDeck('time-late', TIME_LINES.lateNight);
+    if (h >= 5 && h < 11) return pickFromDeck('time-morning', TIME_LINES.morning);
+    if (h >= 11 && h < 14) return pickFromDeck('time-noon', TIME_LINES.noon);
+    if (h >= 17 && h < 21) return pickFromDeck('time-evening', TIME_LINES.evening);
+    return '';
+  }
+
+  function showBubble(text, durationMs = 3100, isAside = false) {
     if (!prefs.bubbles || !prefs.visible || !bubbleEl || !bubbleTextEl || !text) return;
     clearTimeout(bubbleTimer);
     bubbleTextEl.textContent = text;
-    bubbleEl.classList.toggle('compact', text.length <= 8);
-    bubbleEl.classList.toggle('long-text', text.length >= 19);
+    const isShort = !isAside && (withZh === false ? text.length <= 14 : text.length <= 8);
+    const isLong = withZh === false ? text.length >= 34 : text.length >= 18;
+    bubbleEl.classList.toggle('compact', isShort);
+    bubbleEl.classList.toggle('long-text', isLong);
+    bubbleEl.classList.toggle('aside-text', Boolean(isAside));
     bubbleEl.classList.add('show');
     bubbleTimer = setTimeout(() => {
       bubbleEl?.classList.remove('show');
@@ -744,7 +924,7 @@
       if (prefs.pack === 'bust') setMood('sad', 3200);
       triggerAnim('wiggle');
       playSfx('sad');
-      showBubble(pickRandomLine(SAD_LINES), 4500);
+      showBubble(pickFromDeck('sad', SAD_LINES), 4500, false);
     } else {
       if (prefs.pack === 'bust') {
         setMood('proud', 1400);
@@ -757,7 +937,21 @@
       }
       triggerAnim('hop');
       playSfx('release');
-      showBubble(pickRandomLine(PET_LINES), 4500);
+      const roll = Math.random();
+      if (wasGenerating) {
+        if (roll < 0.18) {
+          showBubble(pickFromDeck('aside', ASIDE_LINES), 4600, true);
+        } else {
+          showBubble(pickFromDeck('busy-poke', BUSY_POKE_LINES), 4500, false);
+        }
+      } else if (roll < 0.15) {
+        showBubble(pickFromDeck('aside', ASIDE_LINES), 4600, true);
+      } else if (roll < 0.37) {
+        const tl = pickTimeContextLine();
+        showBubble(tl || pickFromDeck('pet', PET_LINES), 4500, false);
+      } else {
+        showBubble(pickFromDeck('pet', PET_LINES), 4500, false);
+      }
     }
   }
 
@@ -1016,7 +1210,7 @@
       }
       triggerAnim('hop');
       playSfx('done');
-      showBubble(pickRandomLine(DONE_LINES), 5500);
+      showBubble(pickFromDeck('done', DONE_LINES), 5500, false);
     } else if (prefs.pack === 'coding' && (codingPhase === 'busy' || codingPhase === 'start' || codingPhase === 'think')) {
       clearTimeout(codingPhaseTimer);
       clearTimeout(workCycleTimer);
@@ -1178,6 +1372,7 @@
       }
       savePrefs(prefs);
       applyPosition();
+      showBubble(pickFromDeck('drag', DRAG_LINES), 3400, false);
     };
 
     spriteBox.addEventListener('pointerup', endDrag);
@@ -1243,6 +1438,7 @@
         setMood('proud', 1500);
         triggerAnim('hop');
         playSfx('release');
+        showBubble(pickFromDeck('pack-' + prefs.pack, PACK_LINES[prefs.pack] || PACK_LINES.bust), 3600, false);
       } else if (btn.hasAttribute('data-sfx')) {
         prefs.sfx = btn.getAttribute('data-sfx');
         savePrefs(prefs);
@@ -1282,7 +1478,7 @@
       setMood('proud', 1500);
       triggerAnim('hop');
       playSfx('release');
-      showBubble(t("哦喵喵...回来啦！", "Meow, I am back!"), 2400);
+      showBubble(pickFromDeck('welcome', WELCOME_LINES), 3200, false);
     }
   }
 

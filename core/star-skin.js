@@ -693,10 +693,8 @@
         color: #ffffff;
       }
 
-      /* Antigravity Clean Showcase / Recording Mode:
-       * Keeps iconic centered Antigravity Logo + Slogan + Glass Input + Pet + Starburst Wallpaper,
-       * collapses sidebar (via native toggle button) & hides the 3 suggested prompt lines above the composer!
-       */
+      /* Keep home screen above the composer clean so composer dioramas & wallpapers never clash with prompt suggestions */
+      html.agy-star-on [data-agy-showcase-suggest="1"],
       html.agy-star-showcase [data-agy-showcase-suggest="1"] {
         opacity: 0 !important;
         visibility: hidden !important;
@@ -2368,7 +2366,7 @@
         }
       }
     }
-    if (document.documentElement.classList.contains('agy-star-showcase')) {
+    if (document.documentElement.classList.contains('agy-star-on') || document.documentElement.classList.contains('agy-star-showcase')) {
       try { window.__agyTagShowcaseSuggestions?.(); } catch (_) {}
     }
   }
@@ -2651,7 +2649,7 @@
         if (el.querySelector('.surface-composer, textarea, [contenteditable="true"], [data-agy-slogan-host]')) continue;
         const r = el.getBoundingClientRect();
         if (r.width < 90 || r.height < 16 || r.height > 72) continue;
-        if (r.top >= sr.bottom - 6 && r.bottom <= cr.top + 8 && r.left >= cr.left - 80 && r.right <= cr.right + 80) {
+        if (r.top >= sr.bottom - 6 && r.bottom <= cr.top + 20 && r.left >= cr.left - 80 && r.right <= cr.right + 80) {
           const txt = (el.textContent || '').trim();
           if (txt.length >= 6) {
             el.setAttribute('data-agy-showcase-suggest', '1');
