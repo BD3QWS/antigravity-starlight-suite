@@ -2,11 +2,11 @@
 
 # ✦ Antigravity Starlight Suite
 
-**Non-invasive Dynamic Composer Dioramas (`v0.3.0-rc2`), 110+ Line Multi-Context 6-State Pet, `Antigravity, GO!!!` Launch Splash, Starlight Theme, Starburst Comet Engine, Reasoning Effort Slider & Optional `zh-CN` Localization Suite for Google Antigravity**
+**Non-invasive Dynamic Composer Dioramas (`v0.3.0-rc3`), 110+ Line Multi-Context 6-State Pet, `Antigravity, GO!!!` Launch Splash, Starlight Theme, Starburst Comet Engine, Reasoning Effort Slider & Optional `zh-CN` Localization Suite for Google Antigravity**
 
 > **License Scope**: Code is **MIT** / Character & artwork assets are **non-commercial** (see [`NOTICE.md`](./NOTICE.md)) · **Security**: Local CDP port binds strictly to **`127.0.0.1`** (never exposed to LAN or Internet)
 
-[![Version](https://img.shields.io/badge/Pre--Release-v0.3.0--rc2_Dioramas_%2B_110%2B_Pet_Lines-8b5cf6.svg)](#v030-rc2-dynamic-composer-dioramas-preview)
+[![Version](https://img.shields.io/badge/Pre--Release-v0.3.0--rc3_Dioramas_%2B_110%2B_Pet_Lines-8b5cf6.svg)](#v030-rc3-dynamic-composer-dioramas-preview)
 [![License: MIT](https://img.shields.io/badge/License-MIT_(Code)-7c5cff.svg)](./LICENSE)
 [![Zero Invasive](https://img.shields.io/badge/Injection-100%25_Zero--Invasive_CDP-38bdf8.svg)](#how-it-works)
 [![i18n](https://img.shields.io/badge/Localization-Optional_zh--CN_Pack-f472b6.svg)](#installation)
@@ -34,9 +34,9 @@ English | [简体中文](./README.md)
 | :---: | :---: |
 | ![Starburst Grand Comet Preview](./docs/preview/starburst-comet.webp) | ![Starburst Supernova Shockwave Preview](./docs/preview/starburst-afterglow.webp) |
 
-### 🌌 `v0.3.0-rc2` Dynamic Composer Dioramas Preview
+### 🌌 `v0.3.0-rc3` Dynamic Composer Dioramas Preview
 
-> **New in `v0.3.0-rc2`**: Low-profile (`~48px`) interactive composer dioramas with instant zero-restart switching, bell-weighted typing ripples, edge-to-edge AI running comet streams, butterfly/crane completion flights, smart popover & queued-message bar avoidance, and clean home-screen prompt-suggestion hiding.
+> **New in `v0.3.0-rc3`**: Low-profile (`~48px`) interactive composer dioramas with instant zero-restart switching, bell-weighted typing ripples, edge-to-edge AI running comet streams, butterfly/crane completion flights, smart popover & queued-message bar avoidance, and clean home-screen prompt-suggestion hiding.
 
 | ✨ Starlight Orbit (Amethyst · Astrolabe · Butterfly) | ⛰️ Violet Mist Mountain (Peaks · Pagoda · Skiff · Crane) |
 | :---: | :---: |
@@ -44,11 +44,11 @@ English | [简体中文](./README.md)
 
 ---
 
-## ✨ What's Inside (`v0.3.0-rc2`)
+## ✨ What's Inside (`v0.3.0-rc3`)
 
 One zero-dependency, **100% non-invasive** suite that transforms Google Antigravity's desktop UI via local Chrome DevTools Protocol (CDP) runtime injection — **never touching `Antigravity.app`, `Antigravity.exe`, or `app.asar`**.
 
-### 0. 🌌 New in `v0.3.0-rc2` — Dynamic Composer Dioramas (`star-composer.js`)
+### 0. 🌌 New in `v0.3.0-rc3` — Dynamic Composer Dioramas (`star-composer.js`)
 - **Two Switchable Low-Profile Presets (Instant Switching, Zero Restart, `--no-skin` Friendly)**:
   - **✨ Starlight Orbit (`orbit`)**: slender faceted amethyst needle crystals + asymmetric constellation ribbon (off-center 4-point star crest & luminous crescent) + counter-rotating astrolabe + translucent starlight butterfly perched on the crystal peak.
   - **⛰️ Violet Mist Mountain (`mountain`)**: layered Eastern ink-violet mountain peaks with silver-gold moonlit ridges + gnarled Song-style ridge pine + unobstructed 3-tier lantern pagoda at the slope toe + mid-span solitary starlight skiff with warm bow lantern + veiled cold crescent moon + fine-brush red-crowned starlight crane.
@@ -86,7 +86,7 @@ One zero-dependency, **100% non-invasive** suite that transforms Google Antigrav
 - **🎬 Showcase Recording Mode**: auto-collapses sidebar and hides suggested prompt rows while preserving Antigravity's iconic centered logo, slogan, and glass composer; boosts sky/meteor density with `~1.40s` rapid comets and direct **Full Whiteout (420ms cut)** or **Soft Radiance** toggles (`Esc` exits cleanly anytime).
 - **Battery-Friendly & Crash-Proof**: 30fps cap, DPR ≤ 1.5, **0% CPU when unfocused**, and NaN-clamped animation guard.
 
-### 3. Interactive Cat-Girl Desktop Pet (`star-pet.js`, Upgraded in `v0.3.0-rc2` with **110+ Bilingual Lines**)
+### 3. Interactive Cat-Girl Desktop Pet (`star-pet.js`, Upgraded in `v0.3.0-rc3` with **110+ Bilingual Lines**)
 - **Two Switchable Styles**: classic cool-porcelain `:3` blinking portrait + **6-state full-body animated chibi** (72-frame Live2D calm standing idle with zero laptop → 12fps native-speed happy jump with heart when poked → smooth laptop pull-out & calm typing loop synced strictly to Antigravity's official React Fiber `runState` → 75s+ long-task chin-rest thinking easter egg → one-shot celebration laugh & laptop stow on completion).
 - **110+ Multi-Context Deck-Shuffled Quote Bank (`zh-CN` & `EN`)**: Fisher-Yates zero-repeat decks across 9 live triggers (**idle pats**, **low-probability italic inner-monologue whispers**, **late-night / morning / noon / evening time-of-day greetings**, **poked while coding**, **rapid-poke flustered mode**, **task completion**, **drag-and-drop landing**, **style switching**, and **summon welcome**), rendered inside crisp layered SVG manga thought bubbles with `72–225px` scaling & `0px` floor docking.
 - **Clean Open SFX**: calibrated gentle volume curve with **Bubble Pop**, **Wooden Tap**, or **Mute**; free drag + edge docking.
@@ -176,10 +176,10 @@ node scripts/launch-starlight.mjs --bundle dist/custom.js
 
 ---
 
-## 🗺️ `v0.3.0-rc2` Live & Roadmap
+## 🗺️ `v0.3.0-rc3` Live & Roadmap
 
 - ✅ **Live in `v0.2.x`**: 4-Tier Dynamic Sky (`Soft` / `Vivid` / `Starburst` / `Off`) + Showcase Mode + 8-State Almanac + Windows GUI Installer + 4-Slot Wallpaper Studio + Full EN/`zh-CN` Runtime + `--no-skin` Mode + 🚀 `Antigravity, GO!!!` Launch Splash (`v0.2.2`) + 🐱 6-State Live2D Official `runState` Synced Pet (`v0.2.4`).
-- ✅ **🌌 `v0.3.0-rc2` Pre-Release Live**: Dynamic Composer Dioramas (**Starlight Orbit** × **Violet Mist Mountain**) + 4-state live reactivity + smart popover/queued-bar avoidance + clean home-screen suggestion hiding + **110+ line bilingual multi-context pet quote engine**.
+- ✅ **🌌 `v0.3.0-rc3` Pre-Release Live**: Dynamic Composer Dioramas (**Starlight Orbit** × **Violet Mist Mountain**) + 4-state live reactivity + smart popover/queued-bar avoidance + clean home-screen suggestion hiding + **110+ line bilingual multi-context pet quote engine**.
 - **🌸 `v0.3.0` Stable**: add the 3rd preset (**Starlight Lily Garden**) and polish RC feedback before promoting to Latest.
 - **🎬 `v0.4.0` Dynamic Animation Milestone**:
   - **Live Character Wallpapers**: I2V loop-locked animated character wallpapers fused with code-driven optical starlight;

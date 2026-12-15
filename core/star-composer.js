@@ -4,7 +4,7 @@
   if (typeof window === 'undefined' || typeof document === 'undefined') return;
   if (location.protocol === 'plugin:') return;
 
-  const STATE_KEY = '__agyStarComposerRuntimeV9';
+  const STATE_KEY = '__agyStarComposerRuntimeV10';
   const PREF_KEY = 'agyStarComposerPrefsV1';
   const VALID_PRESETS = new Set(['orbit', 'mountain', 'off']);
   for (const oldKey of [
@@ -16,6 +16,7 @@
     '__agyStarComposerRuntimeV6',
     '__agyStarComposerRuntimeV7',
     '__agyStarComposerRuntimeV8',
+    '__agyStarComposerRuntimeV9',
     STATE_KEY
   ]) {
     try { window[oldKey]?.destroy?.(); } catch (_) {}
@@ -186,7 +187,6 @@
       }
       #agy-star-composer-stage.visible { opacity: 1; }
       #agy-star-composer-stage.off { display: none !important; }
-      html.agy-star-showcase #agy-star-composer-stage { opacity: 0 !important; }
       #agy-star-composer-stage .agy-sc-scene {
         position: absolute !important;
         inset: 0 !important;
