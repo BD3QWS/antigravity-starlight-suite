@@ -26,14 +26,6 @@ English | [简体中文](./README.md)
 | :---: | :---: |
 | ![Twilight Star Sea + Vivid Preview](./docs/preview/starlight-dark-vivid.webp) | ![Lavender Star Sea + Soft Preview](./docs/preview/starlight-light-soft.webp) |
 
-### 🌌 `v0.3.0-rc2` Dynamic Composer Dioramas Preview
-
-> **New in `v0.3.0-rc2`**: Low-profile (`~48px`) interactive composer dioramas with instant zero-restart switching, bell-weighted typing ripples, edge-to-edge AI running comet streams, butterfly/crane completion flights, smart popover & queued-message bar avoidance, and clean home-screen prompt-suggestion hiding.
-
-| ✨ Starlight Orbit (Amethyst Needles · Astrolabe · Butterfly) | ⛰️ Violet Mist Mountain (Ink Peaks · Lantern Pagoda · Skiff · Crane) |
-| :---: | :---: |
-| ![Starlight Orbit Composer Diorama Preview](./docs/preview/composer-orbit.webp) | ![Violet Mist Mountain Composer Diorama Preview](./docs/preview/composer-mountain.webp) |
-
 ### ☄️ `v0.2.0` Starburst & Showcase Preview
 
 > **Live in `v0.2.0`**: **Starburst Mode** + **🎬 Showcase Recording Mode** — continuous meteor cascades, 3D helical intertwining twin/trio meteors, 7-star V-echelon formations, concurrent cinema-grade teardrop comets bursting into 137 antigravity prism stars, and direct **Full Whiteout / Soft Radiance** impact options (session-only: restarts cleanly back to Vivid!).
@@ -41,6 +33,14 @@ English | [简体中文](./README.md)
 | ☄️ Cinema-Grade Grand Comet Descent (Showcase Mode) | 💥 Supernova Shockwave & Antigravity Starburst |
 | :---: | :---: |
 | ![Starburst Grand Comet Preview](./docs/preview/starburst-comet.webp) | ![Starburst Supernova Shockwave Preview](./docs/preview/starburst-afterglow.webp) |
+
+### 🌌 `v0.3.0-rc2` Dynamic Composer Dioramas Preview
+
+> **New in `v0.3.0-rc2`**: Low-profile (`~48px`) interactive composer dioramas with instant zero-restart switching, bell-weighted typing ripples, edge-to-edge AI running comet streams, butterfly/crane completion flights, smart popover & queued-message bar avoidance, and clean home-screen prompt-suggestion hiding.
+
+| ✨ Starlight Orbit (Amethyst · Astrolabe · Butterfly) | ⛰️ Violet Mist Mountain (Peaks · Pagoda · Skiff · Crane) |
+| :---: | :---: |
+| ![Starlight Orbit Composer Diorama Preview](./docs/preview/composer-orbit.webp) | ![Violet Mist Mountain Composer Diorama Preview](./docs/preview/composer-mountain.webp) |
 
 ---
 
