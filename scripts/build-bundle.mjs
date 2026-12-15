@@ -20,6 +20,7 @@ function parseArgs(argv) {
     includeSkin: true,
     includePet: true,
     includeMotion: true,
+    includeComposer: true,
     includeEffort: true,
     wallpaperConfig: null,
     check: true,
@@ -41,6 +42,8 @@ function parseArgs(argv) {
       opts.includePet = false;
     } else if (a === '--no-motion') {
       opts.includeMotion = false;
+    } else if (a === '--no-composer') {
+      opts.includeComposer = false;
     } else if (a === '--no-effort') {
       opts.includeEffort = false;
     } else if (a === '--no-check') {
@@ -55,6 +58,7 @@ Options:
   --wallpapers    Read wallpaper replacements and crop settings from a JSON file
   --no-pet        Exclude desktop cat-girl pet widget
   --no-motion     Exclude dynamic starlight canvas engine
+  --no-composer   Exclude dynamic composer diorama
   --no-effort     Exclude reasoning effort slider
   --base <file>   Append layers on top of an existing overlay JS file
   --no-check      Skip node --check syntax validation
@@ -138,6 +142,7 @@ function buildSkinLayer(opts) {
     withZh: opts.withZh,
     includeMotion: opts.includeMotion,
     includePet: opts.includePet,
+    includeComposer: opts.includeComposer,
     taskUiCss: ['core/star-task-popovers.css', 'core/star-workspace-tree.css'].map(readUtf8).join('\n')
   };
   return {
@@ -175,6 +180,10 @@ function buildMotionLayer(opts) {
     .replace('/*__AGY_STAR_MOTION_STANDALONE__*/', String(!opts.includeSkin));
 }
 
+function buildComposerLayer() {
+  return readUtf8('core/star-composer.js');
+}
+
 function appendLayer(script, marker, content) {
   if (!content) return script;
   const base = script.includes(marker) ? script.split(marker)[0] : script;
@@ -185,7 +194,7 @@ function main() {
   const opts = parseArgs(process.argv.slice(2));
   const banner = [
     '/*',
-    ' * antigravity-starlight-suite v0.2.4 — Non-invasive runtime overlay bundle',
+    ' * antigravity-starlight-suite v0.3.0-rc1 — Non-invasive runtime overlay bundle',
     ' * Built with zero third-party dependencies. Never modifies official app files.',
     ' */'
   ].join('\n');
@@ -212,6 +221,9 @@ function main() {
   if (opts.includeMotion) {
     script = appendLayer(script, '/*__AGY_STAR_MOTION_LAYER__*/', buildMotionLayer(opts));
   }
+  if (opts.includeComposer) {
+    script = appendLayer(script, '/*__AGY_STAR_COMPOSER_LAYER__*/', buildComposerLayer());
+  }
 
   fs.mkdirSync(path.dirname(opts.out), { recursive: true });
   fs.writeFileSync(opts.out, script, 'utf8');
@@ -224,6 +236,7 @@ function main() {
   const features = [
     opts.includeSkin ? `skin(${wallpaperCount}-wallpapers)` : null,
     opts.includeMotion ? 'motion' : null,
+    opts.includeComposer ? 'composer' : null,
     opts.includePet ? 'pet' : null,
     opts.includeEffort ? 'effort' : null,
     opts.withZh ? 'zh-CN' : null

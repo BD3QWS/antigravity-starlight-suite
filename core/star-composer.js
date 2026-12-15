@@ -1,0 +1,1793 @@
+/* Antigravity Starlight Composer Diorama v0.3-v6 (Multi-Preset: Starlight Orbit + Violet Mist Mountain) */
+(function () {
+  'use strict';
+  if (typeof window === 'undefined' || typeof document === 'undefined') return;
+  if (location.protocol === 'plugin:') return;
+
+  const STATE_KEY = '__agyStarComposerRuntimeV9';
+  const PREF_KEY = 'agyStarComposerPrefsV1';
+  const VALID_PRESETS = new Set(['orbit', 'mountain', 'off']);
+  for (const oldKey of [
+    '__agyStarComposerRuntimeV1',
+    '__agyStarComposerRuntimeV2',
+    '__agyStarComposerRuntimeV3',
+    '__agyStarComposerRuntimeV4',
+    '__agyStarComposerRuntimeV5',
+    '__agyStarComposerRuntimeV6',
+    '__agyStarComposerRuntimeV7',
+    '__agyStarComposerRuntimeV8',
+    STATE_KEY
+  ]) {
+    try { window[oldKey]?.destroy?.(); } catch (_) {}
+  }
+
+  const DEFAULT_PREFS = {
+    preset: 'orbit' // 'orbit' (星轨月台) | 'mountain' (紫雾星山) | 'off'
+  };
+
+  function normalizePreset(val) {
+    return VALID_PRESETS.has(val) ? val : 'orbit';
+  }
+
+  function readCookie(name) {
+    try {
+      const m = document.cookie.match(new RegExp('(?:^|;\\s*)' + name + '=([^;]*)'));
+      return m ? decodeURIComponent(m[1]) : null;
+    } catch (_) { return null; }
+  }
+
+  function writeCookie(name, val) {
+    try {
+      document.cookie = `${name}=${encodeURIComponent(val)}; path=/; max-age=31536000; SameSite=Lax`;
+    } catch (_) {}
+  }
+
+  function loadPrefs() {
+    try {
+      let best = null;
+      for (const raw of [window.localStorage?.getItem(PREF_KEY), readCookie(PREF_KEY)]) {
+        if (!raw) continue;
+        try {
+          const obj = JSON.parse(raw);
+          if (obj && typeof obj === 'object' && (!best || (Number(obj._ts) || 0) >= (Number(best._ts) || 0))) {
+            best = obj;
+          }
+        } catch (_) {}
+      }
+      if (!best) return { ...DEFAULT_PREFS };
+      return { preset: normalizePreset(best.preset) };
+    } catch (_) {
+      return { ...DEFAULT_PREFS };
+    }
+  }
+
+  function savePrefs(p) {
+    const payload = JSON.stringify({ ...p, _ts: Date.now() });
+    try { window.localStorage?.setItem(PREF_KEY, payload); } catch (_) {}
+    writeCookie(PREF_KEY, payload);
+    window.dispatchEvent(new CustomEvent('agy-star-composer-state', { detail: { preset: p.preset } }));
+  }
+
+  function detectVisualDark() {
+    const html = document.documentElement;
+    const base = (html.style.getPropertyValue('--agy-star-base') || '').trim().toLowerCase();
+    if (base === '#0c0a18') return true;
+    if (base === '#f6f2ff') return false;
+    const ink = html.getAttribute('data-agy-star-auto-ink');
+    if (ink === 'to-light') return true;
+    if (ink === 'to-dark') return false;
+    const dt = (html.getAttribute('data-theme') || '').toLowerCase();
+    const cls = (html.className || '').toLowerCase();
+    if (dt === 'dark' || /\bdark\b/.test(cls)) return true;
+    if (dt === 'light' || /\blight\b/.test(cls)) return false;
+    try {
+      const bg = getComputedStyle(document.body || html).backgroundColor;
+      const m = bg.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/);
+      if (m) return (0.299 * +m[1] + 0.587 * +m[2] + 0.114 * +m[3]) < 128;
+    } catch (_) {}
+    return true;
+  }
+
+  let prefs = loadPrefs();
+  let renderedPreset = '';
+  let styleEl = null;
+  let stageEl = null;
+  let sceneWrapEl = null;
+  let canvasEl = null;
+  let ctx = null;
+
+  // Orbit preset DOM refs
+  let butterflyEl = null;
+  let astrolabeOuter = null;
+  let astrolabeInner = null;
+  let astrolabeCore = null;
+  let midStarCrest = null;
+  let midMoonNode = null;
+
+  // Mountain preset DOM refs
+  let craneEl = null;
+  let mtMoonGroup = null;
+  let mtCloudLeft = null;
+  let mtCloudRight = null;
+  let mtMidStar = null;
+
+  let composerEl = null;
+  let resizeObs = null;
+  let rafId = 0;
+  let lastTs = 0;
+  let destroyed = false;
+
+  let isDark = detectVisualDark();
+  let isRunning = false;
+  let wasRunning = false;
+  let stageW = 0;
+  const stageH = 60;
+  const canvasH = 84;
+  let visibleNow = false;
+
+  // Shared dynamics & interactive energy
+  let outerAngle = 0;
+  let innerAngle = 0;
+  let typingEnergy = 0;
+  let crestPulse = 0;
+  let runningFade = 0;
+  let cometProgress = -0.16;
+  let cometTrailAcc = 0;
+  let sweepProgress = -1;
+  let lastFocusFlightAt = 0;
+
+  // Living accent state (Butterfly for orbit / Starlight Crane for mountain)
+  const bf = {
+    mode: 'perch',
+    t: 0,
+    dur: 3.2,
+    x: 58,
+    y: 12,
+    angle: -10,
+    facing: 1,
+    flapPhase: 0,
+    nextIdleFlapAt: 2.6,
+    idleFlapT: -1
+  };
+
+  const dust = [];
+  const trails = [];
+  const ripples = [];
+
+  function initDust() {
+    dust.length = 0;
+    for (let i = 0; i < 9; i += 1) {
+      dust.push({
+        x: 0.06 + Math.random() * 0.88,
+        y: 36 + Math.random() * 24,
+        vy: 5.0 + Math.random() * 6.8,
+        r: 0.95 + Math.random() * 1.35,
+        alpha: 0.24 + Math.random() * 0.44,
+        phase: Math.random() * Math.PI * 2,
+        gold: i % 3 === 0,
+        sparkle: i % 4 === 0
+      });
+    }
+  }
+
+  function ensureStyle() {
+    if (styleEl && styleEl.isConnected) return;
+    styleEl = document.createElement('style');
+    styleEl.id = 'agy-star-composer-style';
+    styleEl.textContent = `
+      #agy-star-composer-stage {
+        position: fixed !important;
+        z-index: 5 !important;
+        pointer-events: none !important;
+        overflow: visible !important;
+        opacity: 0;
+        transition: opacity 0.35s ease !important;
+        user-select: none !important;
+      }
+      #agy-star-composer-stage.visible { opacity: 1; }
+      #agy-star-composer-stage.off { display: none !important; }
+      html.agy-star-showcase #agy-star-composer-stage { opacity: 0 !important; }
+      #agy-star-composer-stage .agy-sc-scene {
+        position: absolute !important;
+        inset: 0 !important;
+        overflow: visible !important;
+        pointer-events: none !important;
+      }
+
+      /* ===== Shared & Orbit Day/Night Palette ===== */
+      #agy-star-composer-stage {
+        --sc-crys-top: #faf4ff;
+        --sc-crys-lit: rgba(218, 194, 255, 0.92);
+        --sc-crys-mid: rgba(146, 108, 240, 0.78);
+        --sc-crys-shade: rgba(68, 42, 146, 0.84);
+        --sc-crys-edge: rgba(248, 226, 174, 0.88);
+        --sc-gold: rgba(250, 224, 164, 0.94);
+        --sc-gold-soft: rgba(248, 220, 158, 0.48);
+        --sc-ring-silver: rgba(218, 200, 255, 0.86);
+        --sc-arc: rgba(196, 172, 255, 0.44);
+        --sc-core-fill: #fff9eb;
+        --sc-mist: rgba(164, 126, 255, 0.28);
+
+        /* Mountain (Violet Mist Eastern Night) Dark Palette */
+        --sc-mt-far-top: rgba(154, 130, 224, 0.56);
+        --sc-mt-far-bot: rgba(58, 42, 118, 0.14);
+        --sc-mt-mid-top: rgba(118, 88, 204, 0.82);
+        --sc-mt-mid-bot: rgba(34, 24, 78, 0.76);
+        --sc-mt-near-top: rgba(74, 52, 146, 0.90);
+        --sc-mt-near-bot: rgba(22, 16, 52, 0.84);
+        --sc-mt-ridge: rgba(232, 214, 255, 0.82);
+        --sc-mt-ridge-gold: rgba(250, 224, 164, 0.76);
+        --sc-mt-cloud-a: rgba(220, 204, 255, 0.56);
+        --sc-mt-cloud-b: rgba(250, 226, 174, 0.40);
+        --sc-mt-pine: rgba(44, 30, 96, 0.94);
+        --sc-mt-pine-rim: rgba(228, 212, 255, 0.72);
+        --sc-mt-moon-fill: #fffaf0;
+        --sc-mt-moon-rim: rgba(250, 226, 168, 0.92);
+        --sc-mt-crane-fill: #fdf8ff;
+        --sc-mt-crane-wing: rgba(214, 194, 255, 0.92);
+      }
+      #agy-star-composer-stage.light {
+        --sc-crys-top: #ffffff;
+        --sc-crys-lit: rgba(226, 210, 255, 0.92);
+        --sc-crys-mid: rgba(154, 120, 232, 0.64);
+        --sc-crys-shade: rgba(102, 72, 188, 0.54);
+        --sc-crys-edge: rgba(206, 158, 74, 0.86);
+        --sc-gold: rgba(196, 146, 62, 0.92);
+        --sc-gold-soft: rgba(196, 146, 62, 0.42);
+        --sc-ring-silver: rgba(132, 98, 216, 0.78);
+        --sc-arc: rgba(142, 108, 224, 0.36);
+        --sc-core-fill: #fffdf8;
+        --sc-mist: rgba(152, 118, 232, 0.18);
+
+        /* Mountain (Ink-Wash Celadon-Violet Mist) Light Palette */
+        --sc-mt-far-top: rgba(164, 144, 218, 0.42);
+        --sc-mt-far-bot: rgba(216, 206, 246, 0.08);
+        --sc-mt-mid-top: rgba(132, 106, 202, 0.66);
+        --sc-mt-mid-bot: rgba(168, 150, 222, 0.34);
+        --sc-mt-near-top: rgba(98, 76, 168, 0.78);
+        --sc-mt-near-bot: rgba(126, 106, 190, 0.42);
+        --sc-mt-ridge: rgba(255, 250, 242, 0.90);
+        --sc-mt-ridge-gold: rgba(198, 148, 66, 0.82);
+        --sc-mt-cloud-a: rgba(255, 252, 255, 0.82);
+        --sc-mt-cloud-b: rgba(212, 168, 92, 0.46);
+        --sc-mt-pine: rgba(74, 56, 134, 0.88);
+        --sc-mt-pine-rim: rgba(242, 232, 255, 0.86);
+        --sc-mt-moon-fill: #fffdf6;
+        --sc-mt-moon-rim: rgba(198, 148, 64, 0.90);
+        --sc-mt-crane-fill: #ffffff;
+        --sc-mt-crane-wing: rgba(144, 114, 216, 0.82);
+      }
+
+      /* Top hairline optical rail spanning cleanly edge-to-edge */
+      #agy-star-composer-stage .agy-sc-rail {
+        position: absolute !important;
+        left: 12px !important;
+        right: 12px !important;
+        bottom: 7px !important;
+        height: 1.5px !important;
+        border-radius: 999px !important;
+        background: linear-gradient(
+          90deg,
+          rgba(200, 180, 255, 0) 0%,
+          rgba(200, 174, 255, 0.62) 10%,
+          rgba(250, 224, 166, 0.55) 50%,
+          rgba(168, 208, 255, 0.64) 90%,
+          rgba(168, 208, 255, 0) 100%
+        ) !important;
+        box-shadow: 0 0 11px rgba(190, 160, 255, 0.34) !important;
+        transition: filter 0.25s ease, background 0.65s ease !important;
+      }
+      #agy-star-composer-stage.preset-mountain .agy-sc-rail {
+        background: linear-gradient(
+          90deg,
+          rgba(190, 174, 248, 0) 0%,
+          rgba(182, 162, 244, 0.56) 14%,
+          rgba(244, 224, 178, 0.44) 52%,
+          rgba(232, 218, 255, 0.62) 88%,
+          rgba(232, 218, 255, 0) 100%
+        ) !important;
+        box-shadow: 0 0 10px rgba(176, 152, 245, 0.28) !important;
+      }
+      #agy-star-composer-stage.light .agy-sc-rail {
+        background: linear-gradient(
+          90deg,
+          rgba(142, 108, 226, 0) 0%,
+          rgba(146, 112, 228, 0.48) 10%,
+          rgba(208, 158, 76, 0.52) 50%,
+          rgba(128, 154, 232, 0.50) 90%,
+          rgba(128, 154, 232, 0) 100%
+        ) !important;
+        box-shadow: 0 0 8px rgba(150, 116, 232, 0.22) !important;
+      }
+      #agy-star-composer-stage.running .agy-sc-rail,
+      #agy-star-composer-stage.typing .agy-sc-rail {
+        filter: brightness(1.32) drop-shadow(0 0 6px rgba(220, 188, 255, 0.62)) !important;
+      }
+
+      /* ===== Preset 1: Orbit Diorama ===== */
+      #agy-star-composer-stage .agy-sc-left {
+        position: absolute !important;
+        left: 14px !important;
+        bottom: 5px !important;
+        width: 195px !important;
+        height: 50px !important;
+        overflow: visible !important;
+        transition: filter 0.65s ease !important;
+        filter: drop-shadow(0 2px 9px rgba(164, 128, 255, 0.32));
+      }
+      #agy-star-composer-stage.light .agy-sc-left {
+        filter: drop-shadow(0 2px 6px rgba(124, 90, 204, 0.20));
+      }
+      #agy-star-composer-stage .agy-sc-mid {
+        position: absolute !important;
+        left: 50% !important;
+        bottom: 2px !important;
+        width: min(56%, 340px) !important;
+        height: 26px !important;
+        transform: translateX(-50%) !important;
+        overflow: visible !important;
+        transition: filter 0.35s ease, opacity 0.4s ease !important;
+        filter: drop-shadow(0 0 6px rgba(210, 182, 255, 0.34));
+      }
+      #agy-star-composer-stage.light .agy-sc-mid {
+        filter: drop-shadow(0 1px 4px rgba(142, 106, 220, 0.22));
+      }
+      #agy-star-composer-stage.typing .agy-sc-mid,
+      #agy-star-composer-stage.running .agy-sc-mid {
+        filter: drop-shadow(0 0 9px rgba(248, 222, 162, 0.56));
+      }
+      #agy-star-composer-stage .agy-sc-right {
+        position: absolute !important;
+        right: 14px !important;
+        bottom: 3px !important;
+        width: 132px !important;
+        height: 53px !important;
+        overflow: visible !important;
+        transition: filter 0.5s ease !important;
+        filter: drop-shadow(0 3px 11px rgba(188, 152, 255, 0.36));
+      }
+      #agy-star-composer-stage.light .agy-sc-right {
+        filter: drop-shadow(0 2px 7px rgba(132, 98, 212, 0.20));
+      }
+      #agy-star-composer-stage.running .agy-sc-right,
+      #agy-star-composer-stage.typing .agy-sc-right {
+        filter: drop-shadow(0 0 15px rgba(238, 204, 255, 0.64));
+      }
+
+      /* Staggered anti-gravity mini shards */
+      #agy-star-composer-stage .agy-sc-shard-a { animation: agyScFloatA 4.6s ease-in-out infinite !important; }
+      #agy-star-composer-stage .agy-sc-shard-b { animation: agyScFloatB 5.7s ease-in-out infinite !important; }
+      #agy-star-composer-stage .agy-sc-shard-c { animation: agyScFloatC 6.5s ease-in-out infinite !important; }
+      @keyframes agyScFloatA { 0%, 100% { transform: translateY(0px); } 50% { transform: translateY(-3.2px); } }
+      @keyframes agyScFloatB { 0%, 100% { transform: translateY(0px); } 50% { transform: translateY(-2.5px); } }
+      @keyframes agyScFloatC { 0%, 100% { transform: translateY(0px); } 50% { transform: translateY(-3.4px); } }
+
+      /* Translucent Starlight Butterfly (Orbit) */
+      #agy-star-composer-stage .agy-sc-butterfly {
+        position: absolute !important;
+        left: 0 !important;
+        top: 0 !important;
+        width: 28px !important;
+        height: 23px !important;
+        transform-origin: center center !important;
+        will-change: transform !important;
+        filter: drop-shadow(0 0 7px rgba(238, 188, 255, 0.70));
+      }
+      #agy-star-composer-stage.light .agy-sc-butterfly {
+        filter: drop-shadow(0 1px 5px rgba(154, 108, 226, 0.40));
+      }
+      #agy-star-composer-stage .agy-sc-wing-l,
+      #agy-star-composer-stage .agy-sc-wing-r {
+        transform-origin: 15px 12.5px;
+      }
+
+      /* ===== Preset 3: Violet Mist Mountain Diorama ===== */
+      #agy-star-composer-stage .agy-sc-mt-left {
+        position: absolute !important;
+        left: 10px !important;
+        bottom: 6px !important;
+        width: 211px !important;
+        height: 47.5px !important;
+        overflow: visible !important;
+        transition: filter 0.65s ease !important;
+        filter: drop-shadow(0 2px 10px rgba(146, 114, 232, 0.30));
+      }
+      #agy-star-composer-stage.light .agy-sc-mt-left {
+        filter: drop-shadow(0 2px 6px rgba(118, 92, 192, 0.18));
+      }
+      #agy-star-composer-stage .agy-sc-mt-mid {
+        position: absolute !important;
+        left: 50% !important;
+        bottom: 5px !important;
+        width: min(58%, 352px) !important;
+        height: 30px !important;
+        transform: translateX(-50%) !important;
+        overflow: visible !important;
+        transition: filter 0.35s ease, opacity 0.4s ease !important;
+        filter: drop-shadow(0 0 6px rgba(206, 184, 255, 0.28));
+      }
+      #agy-star-composer-stage.light .agy-sc-mt-mid {
+        filter: drop-shadow(0 1px 4px rgba(136, 108, 212, 0.18));
+      }
+      #agy-star-composer-stage .agy-sc-mt-right {
+        position: absolute !important;
+        right: 12px !important;
+        bottom: 5px !important;
+        width: 152px !important;
+        height: 52px !important;
+        overflow: visible !important;
+        transition: filter 0.55s ease !important;
+        filter: drop-shadow(0 2px 11px rgba(212, 192, 255, 0.34));
+      }
+      #agy-star-composer-stage.light .agy-sc-mt-right {
+        filter: drop-shadow(0 2px 7px rgba(132, 102, 206, 0.20));
+      }
+      #agy-star-composer-stage.running .agy-sc-mt-right,
+      #agy-star-composer-stage.typing .agy-sc-mt-right {
+        filter: drop-shadow(0 0 14px rgba(252, 230, 178, 0.58));
+      }
+
+      /* Ethereal Fine-Brush Starlight Red-Crowned Crane (Mountain) */
+      #agy-star-composer-stage .agy-sc-crane {
+        position: absolute !important;
+        left: 0 !important;
+        top: 0 !important;
+        width: 40px !important;
+        height: 26px !important;
+        transform-origin: center center !important;
+        will-change: transform !important;
+        filter: drop-shadow(0 0 6px rgba(242, 224, 255, 0.68));
+      }
+      #agy-star-composer-stage.light .agy-sc-crane {
+        filter: drop-shadow(0 1px 4px rgba(126, 98, 204, 0.36));
+      }
+      #agy-star-composer-stage .agy-sc-crane-wing-back {
+        transform-origin: 24.5px 17px;
+      }
+      #agy-star-composer-stage .agy-sc-crane-wing-front {
+        transform-origin: 23px 17.8px;
+      }
+
+      /* Micro-Particle, Full-Width Typing Ripple & Comet Trail Canvas */
+      #agy-star-composer-stage canvas.agy-sc-canvas {
+        position: absolute !important;
+        left: 0 !important;
+        top: -16px !important;
+        width: 100% !important;
+        height: 84px !important;
+        pointer-events: none !important;
+      }
+    `;
+    document.head.appendChild(styleEl);
+  }
+
+  function orbitSceneHTML() {
+    return `
+      <div class="agy-sc-rail"></div>
+
+      <!-- Left Anchor (-8% scaled): Slender Faceted Amethyst Needle Crystals + Filigree Arch -->
+      <svg class="agy-sc-left" viewBox="0 0 212 54" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+        <defs>
+          <linearGradient id="agyScLit" x1="0" y1="0" x2="0.2" y2="1">
+            <stop offset="0%" stop-color="var(--sc-crys-top)" />
+            <stop offset="46%" stop-color="var(--sc-crys-lit)" />
+            <stop offset="100%" stop-color="var(--sc-crys-mid)" />
+          </linearGradient>
+          <linearGradient id="agyScMid" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="var(--sc-crys-lit)" />
+            <stop offset="56%" stop-color="var(--sc-crys-mid)" />
+            <stop offset="100%" stop-color="var(--sc-crys-shade)" />
+          </linearGradient>
+          <linearGradient id="agyScShade" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stop-color="var(--sc-crys-mid)" />
+            <stop offset="100%" stop-color="var(--sc-crys-shade)" />
+          </linearGradient>
+          <radialGradient id="agyScMist" cx="50%" cy="85%" r="55%">
+            <stop offset="0%" stop-color="var(--sc-mist)" stop-opacity="0.90" />
+            <stop offset="100%" stop-color="var(--sc-mist)" stop-opacity="0" />
+          </radialGradient>
+          <linearGradient id="agyScArcGrad" x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0%" stop-color="var(--sc-gold)" stop-opacity="0.80" />
+            <stop offset="46%" stop-color="var(--sc-ring-silver)" stop-opacity="0.50" />
+            <stop offset="100%" stop-color="var(--sc-arc)" stop-opacity="0" />
+          </linearGradient>
+        </defs>
+
+        <ellipse cx="48" cy="50" rx="38" ry="6.5" fill="url(#agyScMist)" />
+        <path d="M 8 51 Q 82 24 202 51" stroke="url(#agyScArcGrad)" stroke-width="1.15" stroke-linecap="round" />
+        <path d="M 20 51 Q 86 34 174 51" stroke="url(#agyScArcGrad)" stroke-width="0.7" stroke-dasharray="2.4 3.6" stroke-linecap="round" opacity="0.78" />
+
+        <g>
+          <polygon points="23,51 17,33 21,23 25,29 29,51" fill="url(#agyScMid)" />
+          <polygon points="21,23 17,33 23,51 25,51 22.5,32" fill="url(#agyScLit)" opacity="0.92" />
+          <polygon points="21,23 25,29 29,51 25,51 22.5,32" fill="url(#agyScShade)" opacity="0.74" />
+          <polyline points="17,33 21,23 25,29" stroke="var(--sc-crys-edge)" stroke-width="0.7" />
+          <line x1="21" y1="23" x2="25" y2="51" stroke="var(--sc-crys-top)" stroke-width="0.65" opacity="0.82" />
+        </g>
+
+        <g>
+          <polygon points="31,51 29,28 35,17 39,26 40,51" fill="url(#agyScMid)" />
+          <polygon points="35,17 29,28 31,51 35,51 34.5,27" fill="url(#agyScLit)" opacity="0.9" />
+          <polygon points="35,17 39,26 40,51 35,51 34.5,27" fill="url(#agyScShade)" opacity="0.72" />
+          <polyline points="29,28 35,17 39,26" stroke="var(--sc-crys-edge)" stroke-width="0.75" />
+          <line x1="35" y1="17" x2="35" y2="51" stroke="var(--sc-crys-top)" stroke-width="0.65" opacity="0.82" />
+        </g>
+
+        <g>
+          <polygon points="41,51 41.5,22 48,10 47.5,23 47,51" fill="url(#agyScLit)" />
+          <polygon points="48,10 53.5,21 53.5,51 47,51 47.5,23" fill="url(#agyScMid)" />
+          <polygon points="53.5,21 56,26 56.5,51 53.5,51" fill="url(#agyScShade)" />
+          <polygon points="41.5,22 48,10 47.5,23" fill="var(--sc-crys-top)" opacity="0.62" />
+          <path d="M 47.8 29 L 48.6 32.0 L 51.2 33.0 L 48.6 34.0 L 47.8 37.0 L 47.0 34.0 L 44.4 33.0 L 47.0 32.0 Z" fill="var(--sc-crys-top)" opacity="0.76" />
+          <polyline points="41,51 41.5,22 48,10 53.5,21 56,26 56.5,51" stroke="var(--sc-crys-edge)" stroke-width="0.85" stroke-linejoin="round" />
+          <polyline points="41.5,22 47.5,23 53.5,21" stroke="var(--sc-crys-top)" stroke-width="0.7" opacity="0.88" />
+          <line x1="48" y1="10" x2="47.5" y2="23" stroke="var(--sc-crys-top)" stroke-width="0.9" opacity="0.96" />
+          <line x1="47.5" y1="23" x2="47" y2="51" stroke="var(--sc-crys-top)" stroke-width="0.65" opacity="0.72" />
+        </g>
+
+        <g>
+          <polygon points="56,51 60,30 67,21 70,29 66,51" fill="url(#agyScMid)" />
+          <polygon points="67,21 60,30 56,51 61.5,51 64.5,31" fill="url(#agyScLit)" opacity="0.9" />
+          <polygon points="67,21 70,29 66,51 61.5,51 64.5,31" fill="url(#agyScShade)" opacity="0.75" />
+          <polyline points="60,30 67,21 70,29" stroke="var(--sc-crys-edge)" stroke-width="0.75" />
+          <line x1="67" y1="21" x2="64.5" y2="31" stroke="var(--sc-crys-top)" stroke-width="0.75" opacity="0.9" />
+        </g>
+
+        <g>
+          <polygon points="69,51 75,37 79,41 77,51" fill="url(#agyScLit)" opacity="0.86" />
+          <polygon points="75,37 79,41 77,51 73,51" fill="url(#agyScShade)" opacity="0.65" />
+          <polyline points="69,51 75,37 79,41" stroke="var(--sc-gold-soft)" stroke-width="0.65" />
+        </g>
+
+        <path d="M 14 51 Q 47 42 84 51" stroke="var(--sc-gold)" stroke-width="1.1" stroke-linecap="round" opacity="0.86" />
+        <circle cx="48" cy="46.5" r="1.6" fill="var(--sc-core-fill)" stroke="var(--sc-gold)" stroke-width="0.65" />
+        <circle cx="31" cy="48.4" r="1.0" fill="var(--sc-gold)" />
+        <circle cx="66" cy="48.4" r="1.0" fill="var(--sc-gold)" />
+
+        <g class="agy-sc-shard-a">
+          <polygon points="27,10 29.2,14.2 27,18.4 24.8,14.2" fill="var(--sc-gold)" opacity="0.92" />
+        </g>
+        <g class="agy-sc-shard-b">
+          <polygon points="88,24 90.0,27.5 88,31.0 86.0,27.5" fill="var(--sc-crys-lit)" stroke="var(--sc-gold-soft)" stroke-width="0.5" />
+        </g>
+        <g class="agy-sc-shard-c">
+          <path d="M 118 33 L 119.3 36.0 L 122.4 37.3 L 119.3 38.6 L 118 41.6 L 116.7 38.6 L 113.6 37.3 L 116.7 36.0 Z" fill="var(--sc-gold)" opacity="0.82" />
+        </g>
+      </svg>
+
+      <!-- Mid-Span Asymmetric Starlight Composition (v5 locked: star x=96, moon x=274) -->
+      <svg class="agy-sc-mid" viewBox="0 0 340 26" preserveAspectRatio="xMidYMax meet" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+        <defs>
+          <linearGradient id="agyScMidRib" x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0%" stop-color="var(--sc-ring-silver)" stop-opacity="0" />
+            <stop offset="26%" stop-color="var(--sc-ring-silver)" stop-opacity="0.68" />
+            <stop offset="44%" stop-color="var(--sc-gold)" stop-opacity="0.88" />
+            <stop offset="74%" stop-color="var(--sc-ring-silver)" stop-opacity="0.64" />
+            <stop offset="100%" stop-color="var(--sc-ring-silver)" stop-opacity="0" />
+          </linearGradient>
+        </defs>
+        <path d="M 8 21 C 40 21 62 14 96 13 C 148 12 192 20 246 16 C 282 12.5 306 20 334 21" stroke="url(#agyScMidRib)" stroke-width="1.0" stroke-linecap="round" />
+        <path d="M 32 21 C 64 18 84 16 122 18" stroke="var(--sc-gold-soft)" stroke-width="0.65" stroke-dasharray="2.2 3.2" stroke-linecap="round" />
+
+        <g class="agy-sc-mid-star" transform="translate(96, 13)">
+          <ellipse cx="0" cy="0" rx="10.5" ry="4.4" transform="rotate(-14)" stroke="var(--sc-gold-soft)" stroke-width="0.65" />
+          <path d="M 0 -6.4 C 0.7 -1.9 1.9 -0.7 6.4 0 C 1.9 0.7 0.7 1.9 0 6.4 C -0.7 1.9 -1.9 0.7 -6.4 0 C -1.9 -0.7 -0.7 -1.9 0 -6.4 Z" fill="var(--sc-core-fill)" stroke="var(--sc-gold)" stroke-width="0.7" />
+          <circle cx="0" cy="0" r="1.25" fill="var(--sc-crys-mid)" opacity="0.85" />
+        </g>
+
+        <g opacity="0.9">
+          <polyline points="228,18.2 252,12.5 278,15.8 298,11.2" stroke="var(--sc-ring-silver)" stroke-width="0.65" stroke-dasharray="1.8 2.2" opacity="0.75" />
+          <circle cx="228" cy="18.2" r="1.2" fill="var(--sc-ring-silver)" />
+          <circle cx="252" cy="12.5" r="1.65" fill="var(--sc-gold)" />
+          <circle cx="278" cy="15.8" r="1.15" fill="var(--sc-core-fill)" />
+          <path d="M 298 8.2 L 298.7 10.4 L 301 11.2 L 298.7 12.0 L 298 14.2 L 297.3 12.0 L 295 11.2 L 297.3 10.4 Z" fill="var(--sc-gold)" />
+        </g>
+        <g class="agy-sc-mid-moon" transform="translate(274, 9)" style="filter: drop-shadow(0 0 4px rgba(255, 240, 196, 0.72));">
+          <path d="M 3.3 -4.3 A 4.9 4.9 0 1 0 3.3 4.3 A 3.65 3.65 0 1 1 3.3 -4.3 Z" fill="var(--sc-core-fill)" stroke="var(--sc-gold)" stroke-width="0.45" opacity="0.98" />
+        </g>
+        <circle cx="68" cy="16.5" r="1.0" fill="var(--sc-gold)" opacity="0.75" />
+        <circle cx="144" cy="16.8" r="0.95" fill="var(--sc-ring-silver)" opacity="0.70" />
+      </svg>
+
+      <!-- Right Anchor (-6% scaled): Counter-Rotating Starlight Astrolabe (core star -13%) -->
+      <svg class="agy-sc-right" viewBox="0 0 140 56" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+        <defs>
+          <radialGradient id="agyScCoreGlow" cx="50%" cy="50%" r="50%">
+            <stop offset="0%" stop-color="#fff8e8" stop-opacity="0.95" />
+            <stop offset="44%" stop-color="#d4b8ff" stop-opacity="0.50" />
+            <stop offset="100%" stop-color="#9e7bff" stop-opacity="0" />
+          </radialGradient>
+          <linearGradient id="agyScMoonGrad" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stop-color="var(--sc-gold)" />
+            <stop offset="100%" stop-color="var(--sc-ring-silver)" />
+          </linearGradient>
+        </defs>
+        <path d="M 2 51 Q 48 39 84 50" stroke="var(--sc-arc)" stroke-width="1.05" stroke-linecap="round" />
+        <path d="M 64 51 A 29 17 0 0 1 122 51" stroke="url(#agyScMoonGrad)" stroke-width="1.4" stroke-linecap="round" opacity="0.88" />
+        <path d="M 73 51 A 20 11 0 0 1 113 51" stroke="var(--sc-gold-soft)" stroke-width="0.85" stroke-linecap="round" />
+        <circle cx="64" cy="51" r="1.4" fill="var(--sc-gold)" />
+        <circle cx="122" cy="51" r="1.4" fill="var(--sc-gold)" />
+        <circle cx="93" cy="27" r="22" fill="url(#agyScCoreGlow)" opacity="0.74" />
+        <g class="agy-sc-astro-outer" transform="translate(93, 27)">
+          <circle cx="0" cy="0" r="22" stroke="var(--sc-gold)" stroke-width="1.0" opacity="0.88" />
+          <circle cx="0" cy="0" r="19.2" stroke="var(--sc-ring-silver)" stroke-width="0.58" stroke-dasharray="1.8 2.6" opacity="0.8" />
+          <line x1="0" y1="-25" x2="0" y2="-19" stroke="var(--sc-gold)" stroke-width="1.15" stroke-linecap="round" />
+          <line x1="0" y1="19" x2="0" y2="25" stroke="var(--sc-gold)" stroke-width="1.15" stroke-linecap="round" />
+          <line x1="-25" y1="0" x2="-19" y2="0" stroke="var(--sc-gold)" stroke-width="1.15" stroke-linecap="round" />
+          <line x1="19" y1="0" x2="25" y2="0" stroke="var(--sc-gold)" stroke-width="1.15" stroke-linecap="round" />
+          <circle cx="15.5" cy="-15.5" r="1.9" fill="var(--sc-core-fill)" stroke="var(--sc-gold)" stroke-width="0.6" />
+          <circle cx="-15.5" cy="15.5" r="1.45" fill="var(--sc-gold)" />
+          <circle cx="-15.5" cy="-15.5" r="1.1" fill="var(--sc-ring-silver)" />
+          <circle cx="15.5" cy="15.5" r="1.1" fill="var(--sc-ring-silver)" />
+        </g>
+        <g class="agy-sc-astro-inner" transform="translate(93, 27)">
+          <ellipse cx="0" cy="0" rx="16.2" ry="7.4" transform="rotate(28)" stroke="var(--sc-ring-silver)" stroke-width="1.0" opacity="0.90" />
+          <ellipse cx="0" cy="0" rx="16.2" ry="7.4" transform="rotate(-28)" stroke="var(--sc-gold-soft)" stroke-width="0.9" opacity="0.90" />
+          <circle cx="0" cy="0" r="10.2" stroke="var(--sc-gold-soft)" stroke-width="0.55" stroke-dasharray="1.5 2.2" />
+        </g>
+        <g class="agy-sc-astro-core" transform="translate(93, 27)">
+          <path d="M 0 -8.7 C 0.87 -2.52 2.52 -0.87 8.7 0 C 2.52 0.87 0.87 2.52 0 8.7 C -0.87 2.52 -2.52 0.87 -8.7 0 C -2.52 -0.87 -0.87 -2.52 0 -8.7 Z" fill="var(--sc-core-fill)" stroke="var(--sc-gold)" stroke-width="0.72" />
+          <path d="M 0 -4.87 L 1.22 -1.22 L 4.87 0 L 1.22 1.22 L 0 4.87 L -1.22 1.22 L -4.87 0 L -1.22 -1.22 Z" fill="var(--sc-crys-lit)" opacity="0.82" />
+          <circle cx="0" cy="0" r="1.35" fill="var(--sc-core-fill)" />
+        </g>
+      </svg>
+
+      <!-- Living Accent: Translucent Starlight Butterfly -->
+      <svg class="agy-sc-butterfly" viewBox="0 0 30 25" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+        <defs>
+          <linearGradient id="agyScWingG" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stop-color="#ffebfc" stop-opacity="0.96" />
+            <stop offset="50%" stop-color="#d4aaff" stop-opacity="0.88" />
+            <stop offset="100%" stop-color="#8ec7ff" stop-opacity="0.80" />
+          </linearGradient>
+        </defs>
+        <g class="agy-sc-wing-l">
+          <path d="M 14.5 12 C 10.2 3.5 2.0 2.4 1.6 8.4 C 1.4 12.1 6.7 14.0 13.6 13.1 Z" fill="url(#agyScWingG)" stroke="var(--sc-gold)" stroke-width="0.65" />
+          <path d="M 14.1 13.5 C 8.5 14.0 4.3 17.9 6.4 20.9 C 8.2 23.4 12.9 20.2 14.3 14.7 Z" fill="url(#agyScWingG)" opacity="0.88" />
+          <circle cx="7.2" cy="8.5" r="1.05" fill="#fff8de" opacity="0.95" />
+        </g>
+        <g class="agy-sc-wing-r">
+          <path d="M 15.5 12 C 19.8 3.5 28.0 2.4 28.4 8.4 C 28.6 12.1 23.3 14.0 16.4 13.1 Z" fill="url(#agyScWingG)" stroke="var(--sc-gold)" stroke-width="0.65" />
+          <path d="M 15.9 13.5 C 21.5 14.0 25.7 17.9 23.6 20.9 C 21.8 23.4 17.1 20.2 15.7 14.7 Z" fill="url(#agyScWingG)" opacity="0.88" />
+          <circle cx="22.8" cy="8.5" r="1.05" fill="#fff8de" opacity="0.95" />
+        </g>
+        <ellipse cx="15" cy="13.0" rx="0.9" ry="3.7" fill="var(--sc-gold)" />
+      </svg>
+    `;
+  }
+
+  function mountainSceneHTML() {
+    return `
+      <div class="agy-sc-rail"></div>
+
+      <!-- Left Anchor (-5% scaled): Layered Violet-Mist Peaks + Enlarged Fine Pine (+8%) + Unobstructed Right-Shoulder Pagoda + Cloud Ribbons -->
+      <svg class="agy-sc-mt-left" viewBox="0 0 226 52" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+        <defs>
+          <linearGradient id="agyMtFarG" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="var(--sc-mt-far-top)" />
+            <stop offset="100%" stop-color="var(--sc-mt-far-bot)" />
+          </linearGradient>
+          <linearGradient id="agyMtMidG" x1="0" y1="0" x2="0.15" y2="1">
+            <stop offset="0%" stop-color="var(--sc-mt-mid-top)" />
+            <stop offset="100%" stop-color="var(--sc-mt-mid-bot)" />
+          </linearGradient>
+          <linearGradient id="agyMtNearG" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="var(--sc-mt-near-top)" />
+            <stop offset="100%" stop-color="var(--sc-mt-near-bot)" />
+          </linearGradient>
+          <linearGradient id="agyMtRidgeG" x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0%" stop-color="var(--sc-mt-ridge)" stop-opacity="0.18" />
+            <stop offset="35%" stop-color="var(--sc-mt-ridge)" stop-opacity="0.92" />
+            <stop offset="68%" stop-color="var(--sc-mt-ridge-gold)" stop-opacity="0.72" />
+            <stop offset="100%" stop-color="var(--sc-mt-ridge)" stop-opacity="0" />
+          </linearGradient>
+          <linearGradient id="agyMtCloudG" x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0%" stop-color="var(--sc-mt-cloud-a)" stop-opacity="0" />
+            <stop offset="28%" stop-color="var(--sc-mt-cloud-a)" stop-opacity="0.88" />
+            <stop offset="68%" stop-color="var(--sc-mt-cloud-b)" stop-opacity="0.78" />
+            <stop offset="100%" stop-color="var(--sc-mt-cloud-a)" stop-opacity="0" />
+          </linearGradient>
+          <linearGradient id="agyMtMistG" x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0%" stop-color="var(--sc-mt-cloud-a)" stop-opacity="0" />
+            <stop offset="40%" stop-color="var(--sc-mt-cloud-a)" stop-opacity="0.46" />
+            <stop offset="100%" stop-color="var(--sc-mt-cloud-a)" stop-opacity="0" />
+          </linearGradient>
+          <radialGradient id="agyMtLanternGlow" cx="50%" cy="50%" r="50%">
+            <stop offset="0%" stop-color="#fff4cc" stop-opacity="0.96" />
+            <stop offset="45%" stop-color="#ffd580" stop-opacity="0.52" />
+            <stop offset="100%" stop-color="#ffd580" stop-opacity="0" />
+          </radialGradient>
+        </defs>
+
+        <!-- Distant hazy mountain silhouette sloping gently out to a right-edge promontory for the pagoda -->
+        <path d="M 4 50 C 26 43 48 27 76 25 C 102 23 122 33 148 34.5 C 170 35.8 184 39.2 198 42.2 C 208 44.5 216 47.5 224 50 Z" fill="url(#agyMtFarG)" />
+        <path d="M 38 35 C 54 27 66 25 76 25 C 96 24 118 33 148 34.5 C 170 35.8 186 39.4 202 43.2" stroke="var(--sc-mt-ridge)" stroke-width="0.6" opacity="0.45" stroke-linecap="round" />
+
+        <!-- Unobstructed slender 3-tier Eastern pagoda standing gracefully at the far-right slope toe (x=188) -->
+        <g transform="translate(188, 42.5)">
+          <!-- Spire & finial -->
+          <line x1="0" y1="-16.5" x2="0" y2="-12.2" stroke="var(--sc-mt-ridge-gold)" stroke-width="0.75" stroke-linecap="round" />
+          <circle cx="0" cy="-15.0" r="0.7" fill="var(--sc-mt-moon-fill)" />
+          <!-- Top tier roof + body -->
+          <path d="M -4.2 -10.0 Q 0 -12.0 4.2 -10.0 L 3.0 -9.0 L -3.0 -9.0 Z" fill="var(--sc-mt-pine)" stroke="var(--sc-mt-ridge-gold)" stroke-width="0.42" />
+          <rect x="-2.1" y="-9.0" width="4.2" height="2.7" fill="var(--sc-mt-near-top)" />
+          <!-- Middle tier upturned eaves + warm lantern glow -->
+          <path d="M -5.8 -5.8 Q 0 -7.6 5.8 -5.8 L 4.0 -4.7 L -4.0 -4.7 Z" fill="var(--sc-mt-pine)" stroke="var(--sc-mt-ridge-gold)" stroke-width="0.46" />
+          <rect x="-2.9" y="-4.7" width="5.8" height="3.1" fill="var(--sc-mt-near-top)" />
+          <circle cx="0" cy="-3.1" r="3.6" fill="url(#agyMtLanternGlow)" opacity="0.80" />
+          <rect x="-0.85" y="-3.8" width="1.7" height="1.7" rx="0.4" fill="#fff4cf" />
+          <!-- Base tier upturned eaves + foundation resting cleanly on the slope -->
+          <path d="M -7.4 -1.0 Q 0 -2.8 7.4 -1.0 L 5.2 0.1 L -5.2 0.1 Z" fill="var(--sc-mt-pine)" stroke="var(--sc-mt-ridge-gold)" stroke-width="0.48" />
+          <rect x="-4.0" y="0.1" width="8.0" height="3.2" fill="var(--sc-mt-pine)" opacity="0.94" />
+        </g>
+
+        <!-- Hero graceful Eastern peak (slightly lower profile to keep crane balanced) -->
+        <path d="M 8 50 C 20 44 33 32 45 22.5 C 51.5 17 56.5 16.2 62.5 19.8 C 72 26 84 37 106 40 C 122 42 136 45.5 150 50 Z" fill="url(#agyMtMidG)" />
+        <path d="M 55.5 17.2 C 52.5 25.5 44.5 37 32 50 L 103 50 C 86 42 72 31 62.5 19.8 C 59.5 17.6 57.5 17.0 55.5 17.2 Z" fill="var(--sc-mt-near-bot)" opacity="0.34" />
+        <path d="M 16 46.5 C 28 37 37 28.5 46 21.5 C 52 16.8 56.5 16.5 62.5 20 C 74 28 87 37.5 109 40.5" stroke="url(#agyMtRidgeG)" stroke-width="1.05" stroke-linecap="round" />
+
+        <!-- Enlarged (+8% visual) fine Song-style gnarled ridge pine on the left shoulder -->
+        <g transform="translate(38, 26.5) scale(1.14)">
+          <!-- Gnarled S-curved trunk & sweeping welcoming boughs -->
+          <path d="M 0 1.2 C -0.4 -2.6 0.6 -6.2 2.2 -10.2 C 2.9 -12.0 3.8 -13.2 4.8 -14.2" stroke="var(--sc-mt-pine)" stroke-width="1.35" stroke-linecap="round" />
+          <path d="M 0.3 -4.8 C -3.8 -5.4 -7.2 -5.0 -10.4 -6.6" stroke="var(--sc-mt-pine)" stroke-width="0.92" stroke-linecap="round" />
+          <path d="M 1.4 -8.2 C 5.2 -9.4 8.6 -9.6 11.8 -8.6" stroke="var(--sc-mt-pine)" stroke-width="0.88" stroke-linecap="round" />
+          <path d="M 2.8 -11.4 C 0.2 -12.6 -2.6 -12.8 -5.0 -12.0" stroke="var(--sc-mt-pine)" stroke-width="0.75" stroke-linecap="round" />
+          <!-- Layered Song-ink flat-topped pine needle clouds with moonlit frost rim -->
+          <path d="M -12.6 -6.8 C -10.4 -9.4 -5.2 -9.6 -2.2 -7.4 C -4.6 -6.0 -9.6 -5.8 -12.6 -6.8 Z" fill="var(--sc-mt-pine)" stroke="var(--sc-mt-pine-rim)" stroke-width="0.42" />
+          <path d="M -9.2 -8.2 C -7.4 -9.0 -4.8 -8.8 -3.4 -7.7" stroke="var(--sc-mt-ridge-gold)" stroke-width="0.4" opacity="0.72" stroke-linecap="round" />
+
+          <path d="M -6.8 -12.0 C -4.2 -14.4 0.8 -14.5 3.6 -12.4 C 0.8 -11.2 -4.0 -11.0 -6.8 -12.0 Z" fill="var(--sc-mt-pine)" stroke="var(--sc-mt-pine-rim)" stroke-width="0.44" />
+          <path d="M 0.6 -14.2 C 3.6 -16.8 9.2 -16.6 12.2 -14.2 C 9.0 -12.8 3.6 -12.8 0.6 -14.2 Z" fill="var(--sc-mt-pine)" stroke="var(--sc-mt-pine-rim)" stroke-width="0.46" />
+          <path d="M 2.8 -15.3 C 5.2 -16.2 8.6 -16.0 10.6 -14.7" stroke="var(--sc-mt-ridge-gold)" stroke-width="0.45" opacity="0.82" stroke-linecap="round" />
+
+          <path d="M 5.6 -9.0 C 8.8 -11.4 13.8 -11.2 16.4 -8.8 C 13.4 -7.6 8.6 -7.6 5.6 -9.0 Z" fill="var(--sc-mt-pine)" stroke="var(--sc-mt-pine-rim)" stroke-width="0.42" />
+          <path d="M 8.0 -10.0 C 10.6 -10.7 13.2 -10.5 14.8 -9.3" stroke="var(--sc-mt-ridge-gold)" stroke-width="0.38" opacity="0.70" stroke-linecap="round" />
+
+          <path d="M -3.2 -5.0 C -0.4 -6.8 3.6 -6.8 6.2 -5.0 C 3.4 -4.0 -0.4 -4.0 -3.2 -5.0 Z" fill="var(--sc-mt-pine)" stroke="var(--sc-mt-pine-rim)" stroke-width="0.36" opacity="0.92" />
+        </g>
+
+        <!-- Low foreground ink-violet knoll -->
+        <path d="M 2 50 C 16 44.5 28 39 40 40 C 54 41 68 45.5 86 50 Z" fill="url(#agyMtNearG)" />
+        <path d="M 10 47.8 C 22 42.6 32 39.8 42 40.4 C 52 41.0 64 44.6 78 48.6" stroke="var(--sc-mt-ridge-gold)" stroke-width="0.65" opacity="0.58" stroke-linecap="round" />
+
+        <!-- Drifting Eastern cloud ribbons wrapping around the mountain waist -->
+        <g class="agy-sc-mt-cloud-l">
+          <path d="M 18 38.5 C 46 34.5 64 42 96 38.2 C 122 35.2 144 41 176 38.8 C 192 37.6 204 40 216 43" stroke="url(#agyMtCloudG)" stroke-width="1.3" stroke-linecap="round" />
+          <path d="M 32 43.2 C 62 40.5 84 45 118 42.4 C 146 40 168 44 198 44.5" stroke="url(#agyMtMistG)" stroke-width="2.5" stroke-linecap="round" />
+          <path d="M 64 35.6 C 74 33.4 86 33.6 95 35.8" stroke="var(--sc-mt-ridge-gold)" stroke-width="0.68" opacity="0.66" stroke-linecap="round" />
+        </g>
+
+        <!-- Subtle floating star motes -->
+        <g class="agy-sc-shard-a">
+          <path d="M 18 14 L 18.6 16.0 L 20.6 16.6 L 18.6 17.2 L 18 19.2 L 17.4 17.2 L 15.4 16.6 L 17.4 16.0 Z" fill="var(--sc-mt-ridge-gold)" opacity="0.86" />
+        </g>
+        <circle cx="98" cy="19" r="1.1" fill="var(--sc-mt-ridge)" opacity="0.72" />
+        <circle cx="176" cy="23" r="0.95" fill="var(--sc-mt-ridge-gold)" opacity="0.68" />
+      </svg>
+
+      <!-- Mid-Span Poetic Negative Space: Far Mountain Echo + Thin Mist + Solitary Starlight Boat with Warm Lantern -->
+      <svg class="agy-sc-mt-mid" viewBox="0 0 352 30" preserveAspectRatio="xMidYMax meet" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+        <defs>
+          <linearGradient id="agyMtMidRidge" x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0%" stop-color="var(--sc-mt-far-top)" stop-opacity="0" />
+            <stop offset="30%" stop-color="var(--sc-mt-far-top)" stop-opacity="0.52" />
+            <stop offset="72%" stop-color="var(--sc-mt-far-top)" stop-opacity="0.28" />
+            <stop offset="100%" stop-color="var(--sc-mt-far-top)" stop-opacity="0" />
+          </linearGradient>
+          <linearGradient id="agyMtMidVeil" x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0%" stop-color="var(--sc-mt-cloud-a)" stop-opacity="0" />
+            <stop offset="28%" stop-color="var(--sc-mt-cloud-a)" stop-opacity="0.58" />
+            <stop offset="56%" stop-color="var(--sc-mt-cloud-b)" stop-opacity="0.64" />
+            <stop offset="86%" stop-color="var(--sc-mt-cloud-a)" stop-opacity="0.44" />
+            <stop offset="100%" stop-color="var(--sc-mt-cloud-a)" stop-opacity="0" />
+          </linearGradient>
+          <radialGradient id="agyMtBoatLantern" cx="50%" cy="50%" r="50%">
+            <stop offset="0%" stop-color="#fff8d8" stop-opacity="0.98" />
+            <stop offset="45%" stop-color="#ffd27d" stop-opacity="0.58" />
+            <stop offset="100%" stop-color="#ffd27d" stop-opacity="0" />
+          </radialGradient>
+        </defs>
+
+        <!-- Whisper-faint distant mountain echo on the left-mid -->
+        <path d="M 12 27 C 46 21 76 16 108 18.5 C 134 20.5 156 25 186 27 Z" fill="url(#agyMtMidRidge)" opacity="0.52" />
+        <path d="M 32 23.2 C 62 18.4 86 16.5 112 18.8" stroke="var(--sc-mt-ridge)" stroke-width="0.55" opacity="0.42" stroke-linecap="round" />
+
+        <!-- Long wispy Eastern cloud / star-river thread bridging left mountain and right moon -->
+        <path d="M 16 24.5 C 68 23.5 104 18.5 152 21 C 204 23.8 248 18.8 336 22.8" stroke="url(#agyMtMidVeil)" stroke-width="1.0" stroke-linecap="round" />
+        <path d="M 192 25.0 C 234 22.8 272 24.2 316 21.2" stroke="var(--sc-mt-cloud-a)" stroke-width="0.62" opacity="0.46" stroke-dasharray="3.2 4.2" stroke-linecap="round" />
+
+        <!-- Off-center right poetic accent: Clear, sculpted Solitary Eastern Skiff with Bamboo Canopy, Oar & Warm Bow Lantern (x=284) -->
+        <g class="agy-sc-mt-mid-star" transform="translate(284, 21.5)" style="filter: drop-shadow(0 0 5px rgba(242, 224, 255, 0.52));">
+          <!-- Crisp silver-gold mist/water ripples beneath the skiff -->
+          <path d="M -20 3.6 Q -5 5.0 10 3.4 Q 17 2.8 22 3.8" stroke="var(--sc-mt-ridge)" stroke-width="0.78" opacity="0.74" stroke-linecap="round" />
+          <path d="M -12 5.6 Q 1 6.5 14 5.5" stroke="var(--sc-mt-ridge-gold)" stroke-width="0.62" opacity="0.58" stroke-linecap="round" />
+          <!-- Slender stern sculling oar -->
+          <line x1="-11.5" y1="-0.2" x2="-19.5" y2="3.4" stroke="var(--sc-mt-ridge-gold)" stroke-width="0.75" stroke-linecap="round" opacity="0.88" />
+          <!-- Sculpted upturned Song-style hull (high-contrast dark violet silhouette + crisp gold gunwale rim) -->
+          <path d="M -17.5 -1.4 C -11.8 2.8 9.2 2.8 16.8 -2.0 C 12.6 0.2 -10.8 0.5 -17.5 -1.4 Z" fill="var(--sc-mt-pine)" stroke="var(--sc-mt-ridge-gold)" stroke-width="0.88" stroke-linejoin="round" />
+          <!-- Highlight strip along the top edge of the hull -->
+          <path d="M -15.2 -0.6 C -9.6 1.2 8.2 1.1 14.8 -1.2" stroke="var(--sc-mt-moon-fill)" stroke-width="0.45" opacity="0.72" stroke-linecap="round" />
+          <!-- Refined arched bamboo awning canopy with subtle warm cabin window glow -->
+          <path d="M -7.6 -0.2 C -6.8 -5.4 2.4 -5.6 4.8 -0.2 Z" fill="var(--sc-mt-pine)" stroke="var(--sc-mt-ridge)" stroke-width="0.78" stroke-linejoin="round" />
+          <path d="M -4.2 -0.4 C -3.8 -3.6 0.8 -3.8 2.2 -0.4" stroke="var(--sc-mt-ridge-gold)" stroke-width="0.48" opacity="0.78" />
+          <ellipse cx="1.2" cy="-1.6" rx="1.5" ry="1.0" fill="#ffe6a8" opacity="0.78" />
+          <!-- Graceful curved bow lantern pole facing the cold moon -->
+          <path d="M 11.4 -1.0 C 12.8 -5.2 14.5 -7.0 16.4 -6.6" stroke="var(--sc-mt-ridge-gold)" stroke-width="0.78" stroke-linecap="round" />
+          <!-- Luminous warm golden fishing lantern + shimmering water reflection -->
+          <circle cx="16.5" cy="-4.6" r="5.6" fill="url(#agyMtBoatLantern)" opacity="0.95" />
+          <ellipse cx="16.5" cy="-4.6" rx="1.35" ry="1.65" fill="#fff8de" stroke="#ffd27d" stroke-width="0.4" />
+          <ellipse cx="16.5" cy="3.6" rx="4.2" ry="0.9" fill="#ffe09c" opacity="0.62" />
+        </g>
+
+        <circle cx="94" cy="12.5" r="1.05" fill="var(--sc-mt-ridge)" opacity="0.68" />
+        <circle cx="132" cy="15.0" r="0.85" fill="var(--sc-mt-ridge-gold)" opacity="0.58" />
+        <circle cx="232" cy="13.8" r="0.95" fill="var(--sc-mt-ridge)" opacity="0.68" />
+        <circle cx="320" cy="12.2" r="1.05" fill="var(--sc-mt-ridge-gold)" opacity="0.74" />
+      </svg>
+
+      <!-- Right Anchor: Luminous Eastern Cold Moon + Veiling Cloud Wisp + Subtle Low Knoll -->
+      <svg class="agy-sc-mt-right" viewBox="0 0 156 54" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+        <defs>
+          <radialGradient id="agyMtMoonHalo" cx="50%" cy="50%" r="50%">
+            <stop offset="0%" stop-color="#fff9ea" stop-opacity="0.88" />
+            <stop offset="42%" stop-color="#d8c2ff" stop-opacity="0.38" />
+            <stop offset="100%" stop-color="#9e7bff" stop-opacity="0" />
+          </radialGradient>
+          <linearGradient id="agyMtMoonDisc" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stop-color="#ffffff" />
+            <stop offset="55%" stop-color="var(--sc-mt-moon-fill)" />
+            <stop offset="100%" stop-color="#f6e2b4" />
+          </linearGradient>
+          <linearGradient id="agyMtRightHill" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="var(--sc-mt-mid-top)" stop-opacity="0.78" />
+            <stop offset="100%" stop-color="var(--sc-mt-mid-bot)" stop-opacity="0.45" />
+          </linearGradient>
+          <linearGradient id="agyMtMoonCloud" x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0%" stop-color="var(--sc-mt-cloud-a)" stop-opacity="0" />
+            <stop offset="36%" stop-color="var(--sc-mt-cloud-a)" stop-opacity="0.90" />
+            <stop offset="74%" stop-color="var(--sc-mt-cloud-b)" stop-opacity="0.82" />
+            <stop offset="100%" stop-color="var(--sc-mt-cloud-a)" stop-opacity="0" />
+          </linearGradient>
+        </defs>
+
+        <path d="M 38 51 C 64 46 86 38 112 37 C 130 36.2 142 42 152 51 Z" fill="url(#agyMtRightHill)" opacity="0.78" />
+        <path d="M 52 48.2 C 74 43 92 38 112 37.2 C 126 36.7 137 40.5 147 47.5" stroke="var(--sc-mt-ridge)" stroke-width="0.75" opacity="0.62" stroke-linecap="round" />
+
+        <g class="agy-sc-mt-moon" transform="translate(106, 22)">
+          <circle cx="0" cy="0" r="23" fill="url(#agyMtMoonHalo)" opacity="0.82" />
+          <circle cx="0" cy="0" r="16.5" stroke="var(--sc-mt-ridge-gold)" stroke-width="0.55" stroke-dasharray="2.4 3.4" opacity="0.52" />
+          <g transform="rotate(-14)">
+            <path d="M 6.4 -11.0 A 12.6 12.6 0 1 0 6.4 11.0 A 9.7 9.7 0 1 1 6.4 -11.0 Z" fill="url(#agyMtMoonDisc)" stroke="var(--sc-mt-moon-rim)" stroke-width="0.65" />
+          </g>
+          <path d="M -14.5 -8.8 L -13.9 -7.0 L -12.1 -6.4 L -13.9 -5.8 L -14.5 -4.0 L -15.1 -5.8 L -16.9 -6.4 L -15.1 -7.0 Z" fill="var(--sc-mt-moon-fill)" opacity="0.90" />
+        </g>
+
+        <g class="agy-sc-mt-cloud-r">
+          <path d="M 28 36 C 54 31.5 76 36.5 104 32.2 C 120 29.8 134 32.5 148 34.5" stroke="url(#agyMtMoonCloud)" stroke-width="2.2" stroke-linecap="round" />
+          <path d="M 48 39.5 C 76 36.5 102 38.5 138 37" stroke="url(#agyMtMoonCloud)" stroke-width="1.05" stroke-linecap="round" opacity="0.84" />
+          <path d="M 86 29.6 C 98 27.6 112 27.8 124 30.2" stroke="var(--sc-mt-ridge-gold)" stroke-width="0.65" opacity="0.68" stroke-linecap="round" />
+        </g>
+
+        <circle cx="52" cy="22" r="1.0" fill="var(--sc-mt-ridge)" opacity="0.66" />
+        <circle cx="136" cy="14" r="1.15" fill="var(--sc-mt-ridge-gold)" opacity="0.80" />
+      </svg>
+
+      <!-- Living Accent: Fine-Brush Red-Crowned Starlight Crane (Snow Plumes + Ink-Violet Wingtips + Ruby Crown + Trailing Legs) -->
+      <svg class="agy-sc-crane" viewBox="0 0 52 34" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+        <defs>
+          <linearGradient id="agyMtCraneBody" x1="0" y1="0" x2="1" y2="0.4">
+            <stop offset="0%" stop-color="var(--sc-mt-crane-wing)" />
+            <stop offset="45%" stop-color="var(--sc-mt-crane-fill)" />
+            <stop offset="100%" stop-color="#ffffff" />
+          </linearGradient>
+          <linearGradient id="agyMtCraneWingTip" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stop-color="var(--sc-mt-pine)" stop-opacity="0.96" />
+            <stop offset="46%" stop-color="var(--sc-mt-crane-wing)" stop-opacity="0.94" />
+            <stop offset="100%" stop-color="var(--sc-mt-crane-fill)" stop-opacity="0.98" />
+          </linearGradient>
+        </defs>
+
+        <!-- Back wing with feathered ink-violet primary tips -->
+        <g class="agy-sc-crane-wing-back">
+          <path d="M 25.0 16.8 C 24.0 11.4 20.0 6.8 14.0 4.4 L 15.8 7.8 L 12.6 7.4 L 15.6 10.6 L 13.8 11.2 C 16.8 13.8 20.0 16.0 23.0 17.2 Z" fill="url(#agyMtCraneWingTip)" stroke="var(--sc-mt-ridge-gold)" stroke-width="0.45" stroke-linejoin="round" opacity="0.88" />
+        </g>
+
+        <!-- Slender outstretched trailing legs -->
+        <line x1="15.4" y1="19.8" x2="4.2" y2="22.8" stroke="var(--sc-mt-pine)" stroke-width="0.85" stroke-linecap="round" />
+        <line x1="15.0" y1="20.5" x2="5.4" y2="24.2" stroke="var(--sc-mt-pine)" stroke-width="0.72" stroke-linecap="round" opacity="0.84" />
+        <line x1="15.4" y1="19.8" x2="4.6" y2="22.6" stroke="var(--sc-mt-ridge-gold)" stroke-width="0.32" opacity="0.65" />
+
+        <!-- Ink-violet tail plume tuft -->
+        <path d="M 12.6 18.8 C 14.4 17.6 16.8 17.8 18.4 19.2 C 16.6 20.6 14.0 20.8 11.4 20.2 Z" fill="var(--sc-mt-pine)" stroke="var(--sc-mt-ridge)" stroke-width="0.35" />
+
+        <!-- Graceful crane torso, S-curved neck, head & golden beak -->
+        <path d="M 15.6 19.6 C 18.6 17.2 23.2 16.2 27.6 16.6 C 32.2 17.0 36.2 15.6 40.4 13.8 C 42.2 13.0 43.8 13.2 45.0 14.0 C 43.8 14.6 42.2 15.0 40.4 15.4 C 36.4 17.2 32.4 19.4 27.4 20.2 C 22.8 20.9 18.6 20.8 15.6 19.6 Z" fill="url(#agyMtCraneBody)" stroke="var(--sc-mt-ridge-gold)" stroke-width="0.45" />
+        <!-- Slender ink-violet throat stripe (signature red-crowned crane elegance) -->
+        <path d="M 35.8 16.2 C 38.4 15.5 40.8 14.7 42.6 14.1" stroke="var(--sc-mt-pine)" stroke-width="0.95" stroke-linecap="round" opacity="0.82" />
+        <!-- Sharp golden beak -->
+        <path d="M 44.6 13.6 L 50.2 13.2 L 44.8 14.7 Z" fill="var(--sc-mt-ridge-gold)" />
+        <!-- Ruby-coral red crown accent -->
+        <ellipse cx="43.0" cy="13.2" rx="1.2" ry="0.72" fill="#ff7878" />
+        <circle cx="43.4" cy="13.0" r="0.38" fill="#ffd8d8" />
+
+        <!-- Front sweeping primary wing with 4 carved flight feathers -->
+        <g class="agy-sc-crane-wing-front">
+          <path d="M 27.2 17.6 C 26.8 11.4 23.2 6.0 16.6 2.2 L 18.8 6.4 L 14.8 5.6 L 17.6 9.4 L 14.2 9.4 L 17.4 12.6 L 15.4 13.2 C 18.4 15.6 21.4 17.4 24.4 18.6 Z" fill="url(#agyMtCraneWingTip)" stroke="var(--sc-mt-ridge-gold)" stroke-width="0.52" stroke-linejoin="round" />
+          <!-- Inner snow-white wing covert highlight -->
+          <path d="M 26.4 17.2 C 25.4 13.0 23.0 9.6 19.8 7.8 C 21.4 11.6 22.6 14.8 24.4 17.8 Z" fill="var(--sc-mt-crane-fill)" opacity="0.92" />
+        </g>
+      </svg>
+    `;
+  }
+
+  function renderPresetScene() {
+    if (!sceneWrapEl) return;
+    if (prefs.preset === 'off') {
+      sceneWrapEl.innerHTML = '';
+      renderedPreset = 'off';
+      butterflyEl = astrolabeOuter = astrolabeInner = astrolabeCore = midStarCrest = midMoonNode = null;
+      craneEl = mtMoonGroup = mtCloudLeft = mtCloudRight = mtMidStar = null;
+      return;
+    }
+    if (renderedPreset === prefs.preset) return;
+    renderedPreset = prefs.preset;
+
+    if (prefs.preset === 'mountain') {
+      sceneWrapEl.innerHTML = mountainSceneHTML();
+      butterflyEl = astrolabeOuter = astrolabeInner = astrolabeCore = midStarCrest = midMoonNode = null;
+      craneEl = sceneWrapEl.querySelector('.agy-sc-crane');
+      mtMoonGroup = sceneWrapEl.querySelector('.agy-sc-mt-moon');
+      mtCloudLeft = sceneWrapEl.querySelector('.agy-sc-mt-cloud-l');
+      mtCloudRight = sceneWrapEl.querySelector('.agy-sc-mt-cloud-r');
+      mtMidStar = sceneWrapEl.querySelector('.agy-sc-mt-mid-star');
+      bf.mode = 'perch';
+      bf.x = 92;
+      bf.y = 16.5;
+      bf.angle = -5;
+      bf.facing = 1;
+      bf.idleFlapT = -1;
+      bf.nextIdleFlapAt = 2.8;
+    } else {
+      sceneWrapEl.innerHTML = orbitSceneHTML();
+      craneEl = mtMoonGroup = mtCloudLeft = mtCloudRight = mtMidStar = null;
+      butterflyEl = sceneWrapEl.querySelector('.agy-sc-butterfly');
+      astrolabeOuter = sceneWrapEl.querySelector('.agy-sc-astro-outer');
+      astrolabeInner = sceneWrapEl.querySelector('.agy-sc-astro-inner');
+      astrolabeCore = sceneWrapEl.querySelector('.agy-sc-astro-core');
+      midStarCrest = sceneWrapEl.querySelector('.agy-sc-mid-star');
+      midMoonNode = sceneWrapEl.querySelector('.agy-sc-mid-moon');
+      bf.mode = 'perch';
+      bf.x = 58;
+      bf.y = 12;
+      bf.angle = -10;
+      bf.facing = 1;
+      bf.idleFlapT = -1;
+      bf.nextIdleFlapAt = 2.6;
+    }
+  }
+
+  function buildDOM() {
+    if (stageEl && stageEl.isConnected) return;
+    stageEl = document.createElement('div');
+    stageEl.id = 'agy-star-composer-stage';
+    stageEl.setAttribute('data-agy-star-ui', '1');
+    stageEl.setAttribute('data-agy-hans-ui', '1');
+
+    sceneWrapEl = document.createElement('div');
+    sceneWrapEl.className = 'agy-sc-scene';
+    canvasEl = document.createElement('canvas');
+    canvasEl.className = 'agy-sc-canvas';
+
+    stageEl.appendChild(sceneWrapEl);
+    stageEl.appendChild(canvasEl);
+
+    // Mount inside #root/#app when safe (no transform/filter) so both in-root popovers (z-50)
+    // and body portals (Model picker, Usage card, Slash menu) naturally stack ABOVE the diorama!
+    let mountHost = document.body;
+    const appRoot = document.querySelector('#root, #app');
+    if (appRoot) {
+      try {
+        const rcs = getComputedStyle(appRoot);
+        if ((!rcs.transform || rcs.transform === 'none') && (!rcs.filter || rcs.filter === 'none')) {
+          mountHost = appRoot;
+        }
+      } catch (_) {}
+    }
+    mountHost.appendChild(stageEl);
+
+    ctx = canvasEl.getContext('2d');
+    applyThemeClass(true);
+    applyPresetClass();
+    renderPresetScene();
+  }
+
+  function applyThemeClass(silent = false) {
+    const nextDark = detectVisualDark();
+    const changed = nextDark !== isDark;
+    isDark = nextDark;
+    if (stageEl) {
+      stageEl.classList.toggle('light', !isDark);
+      stageEl.classList.toggle('dark', isDark);
+    }
+    if (changed && !silent && visibleNow && prefs.preset !== 'off') {
+      sweepProgress = 0;
+      triggerAccentFlight();
+    }
+  }
+
+  function applyPresetClass() {
+    if (!stageEl) return;
+    stageEl.classList.toggle('off', prefs.preset === 'off');
+    stageEl.classList.toggle('preset-orbit', prefs.preset === 'orbit');
+    stageEl.classList.toggle('preset-mountain', prefs.preset === 'mountain');
+  }
+
+  function findActiveComposer() {
+    const list = document.querySelectorAll('.surface-composer');
+    let best = null;
+    let bestArea = 0;
+    for (const el of list) {
+      const r = el.getBoundingClientRect();
+      if (r.width < 220 || r.height < 36 || r.bottom < 0 || r.top > window.innerHeight) continue;
+      const cs = getComputedStyle(el);
+      if (cs.display === 'none' || cs.visibility === 'hidden' || parseFloat(cs.opacity || '1') < 0.1) continue;
+      const area = r.width * r.height;
+      if (area > bestArea) {
+        bestArea = area;
+        best = el;
+      }
+    }
+    return best;
+  }
+
+  function hasCardSurface(el) {
+    try {
+      const cs = getComputedStyle(el);
+      const bg = cs.backgroundColor || '';
+      const m = bg.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?\)/);
+      const bgAlpha = m ? (m[4] === undefined ? 1 : parseFloat(m[4])) : 0;
+      if (bgAlpha > 0.08) return true;
+      const bw = parseFloat(cs.borderTopWidth || '0') + parseFloat(cs.borderBottomWidth || '0');
+      if (bw > 0 && cs.borderTopStyle !== 'none') return true;
+      if (cs.backdropFilter && cs.backdropFilter !== 'none') return true;
+    } catch (_) {}
+    return false;
+  }
+
+  function resolveComposerAnchorTop(comp, baseRect) {
+    let anchorTop = baseRect.top;
+    let node = comp;
+    for (let depth = 0; depth < 4 && node && node.parentElement; depth += 1) {
+      const parent = node.parentElement;
+      if (parent === document.body || parent === document.documentElement) break;
+      const pr = parent.getBoundingClientRect();
+      if (pr.width > baseRect.width + 80) break;
+
+      let prev = node.previousElementSibling;
+      let guard = 0;
+      while (prev && guard < 6) {
+        guard += 1;
+        if (prev.id !== 'agy-star-composer-stage' && !prev.hasAttribute('data-agy-showcase-suggest')) {
+          const cs = getComputedStyle(prev);
+          if (cs.display !== 'none' && cs.visibility !== 'hidden' && parseFloat(cs.opacity || '1') >= 0.1) {
+            const sr = prev.getBoundingClientRect();
+            const alignedW = sr.width >= baseRect.width * 0.65 && sr.width <= baseRect.width + 36;
+            const alignedX = Math.abs(sr.left - baseRect.left) <= 32;
+            const touchingTop = sr.bottom <= anchorTop + 14 && sr.bottom >= anchorTop - 28;
+            const cardHeight = sr.height >= 24 && sr.height <= 260;
+            const notScrollFeed = !((cs.overflowY === 'auto' || cs.overflowY === 'scroll') && prev.scrollHeight > 320);
+            if (alignedW && alignedX && touchingTop && cardHeight && notScrollFeed) {
+              // Confirm it's an attached card (e.g. Queued messages bar, attachments, approval strip)
+              const isCard = hasCardSurface(prev) || (prev.firstElementChild && hasCardSurface(prev.firstElementChild));
+              if (isCard) {
+                anchorTop = Math.min(anchorTop, sr.top);
+              }
+            }
+          }
+        }
+        prev = prev.previousElementSibling;
+      }
+      node = parent;
+    }
+    return anchorTop;
+  }
+
+  function syncGeometry() {
+    if (!stageEl || prefs.preset === 'off') return false;
+    const comp = findActiveComposer();
+    if (!comp) {
+      if (visibleNow) {
+        visibleNow = false;
+        stageEl.classList.remove('visible');
+      }
+      return false;
+    }
+    if (comp !== composerEl) {
+      composerEl = comp;
+      if (resizeObs) {
+        try { resizeObs.disconnect(); } catch (_) {}
+        try { resizeObs.observe(comp); } catch (_) {}
+      }
+    }
+    const r = comp.getBoundingClientRect();
+    const anchorTop = resolveComposerAnchorTop(comp, r);
+    const w = Math.round(r.width);
+    const left = Math.round(r.left);
+    const top = Math.round(anchorTop - 52);
+    stageEl.style.left = `${left}px`;
+    stageEl.style.top = `${top}px`;
+    stageEl.style.width = `${w}px`;
+    stageEl.style.height = `${stageH}px`;
+
+    const mid = stageEl.querySelector('.agy-sc-mid, .agy-sc-mt-mid');
+    if (mid) mid.style.opacity = w < 440 ? '0' : '1';
+
+    if (w !== stageW && canvasEl) {
+      stageW = w;
+      const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+      canvasEl.width = Math.max(1, Math.round(w * dpr));
+      canvasEl.height = Math.round(canvasH * dpr);
+      if (ctx) ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+    if (!visibleNow) {
+      visibleNow = true;
+      stageEl.classList.add('visible');
+    }
+    return true;
+  }
+
+  function triggerAccentFlight() {
+    if (bf.mode === 'fly' || stageW < 260) return;
+    bf.mode = 'fly';
+    bf.t = 0;
+    bf.dur = prefs.preset === 'mountain' ? 4.2 : 3.2;
+  }
+
+  function pickWeightedXRatio() {
+    // Bell-like natural density: Center (36%..64%) ~48%, Left-Mid/Right-Mid ~19% each, Far Edges (<18% or >82%) only ~14% total
+    const u = Math.random();
+    if (u < 0.48) return 0.36 + Math.random() * 0.28;
+    if (u < 0.67) return 0.18 + Math.random() * 0.18;
+    if (u < 0.86) return 0.64 + Math.random() * 0.18;
+    if (u < 0.93) return 0.06 + Math.random() * 0.12;
+    return 0.82 + Math.random() * 0.12;
+  }
+
+  function spawnTypingBurst() {
+    if (!visibleNow || prefs.preset === 'off' || stageW < 200) return;
+    const isMountain = prefs.preset === 'mountain';
+    typingEnergy = Math.min(1, typingEnergy + (isMountain ? 0.35 : 0.36));
+    crestPulse = Math.min(1, crestPulse + (isMountain ? 0.65 : 0.72));
+
+    const cx = stageW * pickWeightedXRatio();
+    ripples.push({
+      x: cx,
+      r: 8,
+      maxR: isMountain ? (130 + Math.random() * 68) : (135 + Math.random() * 75),
+      alpha: isMountain ? 0.86 : 0.90,
+      width: isMountain ? 2.45 : 2.6
+    });
+    if (ripples.length > 10) ripples.shift();
+
+    // Mountain preset keeps fewer 4-point stars while restoring crisp, lively firefly & mist motes
+    const count = isMountain
+      ? (3 + (Math.random() < 0.65 ? 1 : 0))
+      : (4 + (Math.random() < 0.5 ? 1 : 0));
+    for (let i = 0; i < count; i += 1) {
+      const sx = Math.max(18, Math.min(stageW - 18, stageW * pickWeightedXRatio()));
+      trails.push({
+        x: sx,
+        y: 67,
+        vx: (Math.random() - 0.5) * (isMountain ? 21 : 24),
+        vy: isMountain ? -(17 + Math.random() * 23) : -(18 + Math.random() * 26),
+        r: isMountain ? (1.10 + Math.random() * 1.35) : (1.15 + Math.random() * 1.45),
+        life: 0,
+        maxLife: 0.85 + Math.random() * 0.55,
+        gold: i % 2 === 0,
+        star: isMountain ? (i === 0 && Math.random() < 0.30) : (i < 2)
+      });
+    }
+    if (trails.length > 96) trails.splice(0, trails.length - 96);
+  }
+
+  function evalFlightPoint(u, isMountain) {
+    const x0 = isMountain ? 92 : 58;
+    const x1 = Math.max(210, stageW - (isMountain ? 56 : 60));
+    if (u <= 0.54) {
+      const p = u / 0.54;
+      const e = p < 0.5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2;
+      const x = x0 + (x1 - x0) * e;
+      const y = isMountain
+        ? (16.5 - Math.sin(e * Math.PI) * 18 + Math.sin(e * Math.PI * 2) * 2.0)
+        : (12 - Math.sin(e * Math.PI) * 21 + Math.sin(e * Math.PI * 2) * 3.5);
+      return { x, y, dir: 1 };
+    } else {
+      const p = (u - 0.54) / 0.46;
+      const e = p < 0.5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2;
+      const x = x1 + (x0 - x1) * e;
+      const y = isMountain
+        ? (17.5 - Math.sin(e * Math.PI) * 11 + Math.sin(e * Math.PI * 2) * 1.5)
+        : (14 - Math.sin(e * Math.PI) * 13 + Math.sin(e * Math.PI * 2) * 2.5);
+      return { x, y, dir: -1 };
+    }
+  }
+
+  function updateButterfly(dt) {
+    if (!butterflyEl) return;
+    const wingL = butterflyEl.querySelector('.agy-sc-wing-l');
+    const wingR = butterflyEl.querySelector('.agy-sc-wing-r');
+    let wingScaleX = 1;
+
+    if (bf.mode === 'fly') {
+      bf.t += dt;
+      const u = Math.min(1, bf.t / bf.dur);
+      const prevX = bf.x;
+      const prevY = bf.y;
+      const pt = evalFlightPoint(u, false);
+      bf.x = pt.x;
+      bf.y = pt.y;
+      const dx = bf.x - prevX;
+      const dy = bf.y - prevY;
+      bf.angle = Math.max(-28, Math.min(28, (dy / Math.max(0.5, Math.abs(dx))) * 16 + (dx < 0 ? -8 : 8)));
+      bf.flapPhase += dt * 19;
+      wingScaleX = 0.24 + 0.76 * (0.5 + 0.5 * Math.sin(bf.flapPhase));
+
+      if (Math.random() < 0.70) {
+        trails.push({
+          x: bf.x + (Math.random() - 0.5) * 7,
+          y: bf.y + 15 + (Math.random() - 0.5) * 6,
+          vx: (Math.random() - 0.5) * 12,
+          vy: 4 + Math.random() * 9,
+          r: 0.95 + Math.random() * 1.35,
+          life: 0,
+          maxLife: 0.8 + Math.random() * 0.55,
+          gold: Math.random() < 0.55,
+          star: Math.random() < 0.22
+        });
+      }
+      if (u >= 1) {
+        bf.mode = 'perch';
+        bf.x = 58;
+        bf.y = 12;
+        bf.angle = -10;
+        bf.nextIdleFlapAt = 3.2 + Math.random() * 2.8;
+      }
+    } else {
+      bf.x = 58;
+      bf.y = 12 + Math.sin(performance.now() * 0.0014) * 1.2;
+      bf.angle = -10;
+      bf.nextIdleFlapAt -= dt;
+      if (bf.nextIdleFlapAt <= 0 && bf.idleFlapT < 0) bf.idleFlapT = 0;
+      if (bf.idleFlapT >= 0) {
+        bf.idleFlapT += dt;
+        const p = bf.idleFlapT / 0.95;
+        if (p >= 1) {
+          bf.idleFlapT = -1;
+          bf.nextIdleFlapAt = 3.6 + Math.random() * 3.4;
+          wingScaleX = 1;
+        } else {
+          wingScaleX = 1 - 0.58 * Math.sin(p * Math.PI);
+        }
+      }
+    }
+
+    butterflyEl.style.transform = `translate3d(${(bf.x - 14).toFixed(1)}px, ${(bf.y - 11.5).toFixed(1)}px, 0) rotate(${bf.angle.toFixed(1)}deg)`;
+    if (wingL) wingL.style.transform = `scaleX(${wingScaleX.toFixed(3)})`;
+    if (wingR) wingR.style.transform = `scaleX(${wingScaleX.toFixed(3)})`;
+  }
+
+  function updateCrane(dt) {
+    if (!craneEl) return;
+    const wingBack = craneEl.querySelector('.agy-sc-crane-wing-back');
+    const wingFront = craneEl.querySelector('.agy-sc-crane-wing-front');
+    let flapDeg = 0;
+
+    if (bf.mode === 'fly') {
+      bf.t += dt;
+      const u = Math.min(1, bf.t / bf.dur);
+      const prevX = bf.x;
+      const prevY = bf.y;
+      const pt = evalFlightPoint(u, true);
+      bf.x = pt.x;
+      bf.y = pt.y;
+      bf.facing = pt.dir;
+      const dx = bf.x - prevX;
+      const dy = bf.y - prevY;
+      const rawPitch = (dy / Math.max(0.6, Math.abs(dx))) * 15;
+      bf.angle = Math.max(-18, Math.min(18, bf.facing > 0 ? rawPitch : -rawPitch));
+      // Graceful, unhurried crane wingbeats
+      bf.flapPhase += dt * 10.5;
+      flapDeg = Math.sin(bf.flapPhase) * 34;
+
+      if (Math.random() < 0.62) {
+        trails.push({
+          x: bf.x - bf.facing * 10 + (Math.random() - 0.5) * 5,
+          y: bf.y + 15 + (Math.random() - 0.5) * 4,
+          vx: -bf.facing * (4 + Math.random() * 8),
+          vy: 2 + Math.random() * 6,
+          r: 0.85 + Math.random() * 1.15,
+          life: 0,
+          maxLife: 0.95 + Math.random() * 0.55,
+          gold: Math.random() < 0.45,
+          star: Math.random() < 0.18
+        });
+      }
+      if (u >= 1) {
+        bf.mode = 'perch';
+        bf.x = 92;
+        bf.y = 16.5;
+        bf.angle = -5;
+        bf.facing = 1;
+        bf.nextIdleFlapAt = 3.8 + Math.random() * 3.4;
+      }
+    } else {
+      // Gently hovering in the open valley between the pine peak and the distant pagoda
+      const now = performance.now();
+      bf.x = 92 + Math.sin(now * 0.00085) * 2.4;
+      bf.y = 16.5 + Math.sin(now * 0.00145) * 1.4;
+      bf.angle = -4 + Math.sin(now * 0.0011) * 2.0;
+      bf.facing = 1;
+      bf.nextIdleFlapAt -= dt;
+      if (bf.nextIdleFlapAt <= 0 && bf.idleFlapT < 0) bf.idleFlapT = 0;
+      if (bf.idleFlapT >= 0) {
+        bf.idleFlapT += dt;
+        const p = bf.idleFlapT / 1.35;
+        if (p >= 1) {
+          bf.idleFlapT = -1;
+          bf.nextIdleFlapAt = 4.2 + Math.random() * 3.8;
+          flapDeg = 0;
+        } else {
+          flapDeg = Math.sin(p * Math.PI * 2) * 18;
+        }
+      } else {
+        flapDeg = Math.sin(now * 0.0019) * 5;
+      }
+    }
+
+    craneEl.style.transform = `translate3d(${(bf.x - 20).toFixed(1)}px, ${(bf.y - 13).toFixed(1)}px, 0) scaleX(${bf.facing}) rotate(${bf.angle.toFixed(1)}deg)`;
+    if (wingFront) wingFront.style.transform = `rotate(${flapDeg.toFixed(1)}deg)`;
+    if (wingBack) wingBack.style.transform = `rotate(${(flapDeg * 0.72 - 6).toFixed(1)}deg)`;
+  }
+
+  function drawFourPointStar(c, x, y, r, color) {
+    c.save();
+    c.translate(x, y);
+    c.fillStyle = color;
+    c.beginPath();
+    c.moveTo(0, -r * 2.1);
+    c.quadraticCurveTo(r * 0.25, -r * 0.25, r * 2.1, 0);
+    c.quadraticCurveTo(r * 0.25, r * 0.25, 0, r * 2.1);
+    c.quadraticCurveTo(-r * 0.25, r * 0.25, -r * 2.1, 0);
+    c.quadraticCurveTo(-r * 0.25, -r * 0.25, 0, -r * 2.1);
+    c.closePath();
+    c.fill();
+    c.restore();
+  }
+
+  function renderCanvas(dt) {
+    if (!ctx || !canvasEl || stageW < 100) return;
+    const w = stageW;
+    const isMountain = prefs.preset === 'mountain';
+    ctx.clearRect(0, 0, w, canvasH);
+
+    const railY = 68;
+
+    // 1. Calm sparse anti-gravity stardust / mountain firefly motes
+    for (const d of dust) {
+      d.y -= d.vy * dt * (isMountain ? 0.85 : 1);
+      d.phase += dt * 1.5;
+      const px = d.x * w + Math.sin(d.phase) * (isMountain ? 6.0 : 4.5);
+      if (d.y < 10) {
+        d.y = railY + 2;
+        d.x = 0.06 + Math.random() * 0.88;
+      }
+      const fadeTop = Math.min(1, (d.y - 10) / 18);
+      const fadeBot = Math.min(1, (railY + 4 - d.y) / 14);
+      const a = d.alpha * fadeTop * fadeBot * (isDark ? 1 : 0.76);
+      if (a > 0.02) {
+        const col = d.gold
+          ? (isDark ? `rgba(252, 234, 184, ${a.toFixed(3)})` : `rgba(202, 152, 64, ${a.toFixed(3)})`)
+          : (isDark ? `rgba(222, 204, 255, ${a.toFixed(3)})` : `rgba(134, 102, 214, ${a.toFixed(3)})`);
+        if (d.sparkle) {
+          drawFourPointStar(ctx, px, d.y, d.r * 1.05, col);
+        } else {
+          ctx.fillStyle = col;
+          ctx.beginPath();
+          ctx.arc(px, d.y, d.r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+    }
+
+    // 2. Full-width typing dual-layer ripples
+    for (let i = ripples.length - 1; i >= 0; i -= 1) {
+      const rp = ripples[i];
+      rp.r += dt * 230;
+      rp.alpha -= dt * 1.32;
+      if (rp.alpha <= 0.01 || rp.r >= rp.maxR) {
+        ripples.splice(i, 1);
+        continue;
+      }
+      const x0 = Math.max(12, rp.x - rp.r);
+      const x1 = Math.min(w - 12, rp.x + rp.r);
+      const haloG = ctx.createLinearGradient(x0, railY, x1, railY);
+      haloG.addColorStop(0, 'rgba(196,168,255,0)');
+      haloG.addColorStop(0.5, isDark ? `rgba(204, 182, 255, ${(rp.alpha * 0.48).toFixed(3)})` : `rgba(142, 108, 224, ${(rp.alpha * 0.40).toFixed(3)})`);
+      haloG.addColorStop(1, 'rgba(196,168,255,0)');
+      ctx.strokeStyle = haloG;
+      ctx.lineWidth = 5.4;
+      ctx.beginPath();
+      ctx.moveTo(x0, railY);
+      ctx.lineTo(x1, railY);
+      ctx.stroke();
+
+      const coreG = ctx.createLinearGradient(x0, railY, x1, railY);
+      coreG.addColorStop(0, 'rgba(255,244,210,0)');
+      coreG.addColorStop(0.5, isDark
+        ? (isMountain ? `rgba(255, 248, 226, ${rp.alpha.toFixed(3)})` : `rgba(255, 242, 204, ${rp.alpha.toFixed(3)})`)
+        : `rgba(212, 160, 70, ${(rp.alpha * 0.88).toFixed(3)})`);
+      coreG.addColorStop(1, 'rgba(255,244,210,0)');
+      ctx.strokeStyle = coreG;
+      ctx.lineWidth = rp.width;
+      ctx.beginPath();
+      ctx.moveTo(x0, railY);
+      ctx.lineTo(x1, railY);
+      ctx.stroke();
+    }
+
+    // 3. AI Running: refined 3-layer full-width comet energy strand (glides cleanly edge-to-edge!)
+    if (runningFade > 0.01) {
+      cometProgress += dt * 0.42;
+      if (cometProgress > 1.32) cometProgress = -0.16;
+      const xStart = 12;
+      const xEnd = w - 12;
+      const span = Math.max(80, xEnd - xStart);
+      const tailLen = Math.min(200, span * 0.30);
+      const headX = xStart + span * cometProgress;
+      const tailX = headX - tailLen;
+
+      const breath = (0.20 + 0.12 * Math.sin(performance.now() * 0.0045)) * runningFade;
+      const baseG = ctx.createLinearGradient(xStart, railY, xEnd, railY);
+      baseG.addColorStop(0, 'rgba(200,174,255,0)');
+      baseG.addColorStop(0.06, isDark ? `rgba(206, 184, 255, ${breath.toFixed(3)})` : `rgba(146, 110, 232, ${breath.toFixed(3)})`);
+      baseG.addColorStop(0.5, isDark ? `rgba(250, 230, 180, ${(breath * 1.12).toFixed(3)})` : `rgba(208, 158, 72, ${(breath * 1.1).toFixed(3)})`);
+      baseG.addColorStop(0.94, isDark ? `rgba(190, 214, 255, ${breath.toFixed(3)})` : `rgba(130, 156, 232, ${breath.toFixed(3)})`);
+      baseG.addColorStop(1, 'rgba(176,210,255,0)');
+      ctx.strokeStyle = baseG;
+      ctx.lineWidth = 3.6;
+      ctx.beginPath();
+      ctx.moveTo(xStart, railY);
+      ctx.lineTo(xEnd, railY);
+      ctx.stroke();
+
+      const segA = Math.max(xStart, tailX);
+      const segB = Math.min(xEnd, headX);
+      if (segB > segA + 1) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(xStart, railY - 12, span, 24);
+        ctx.clip();
+
+        const headEdgeFade = Math.min(
+          1,
+          Math.max(0, (headX - (xStart - 4)) / 20),
+          Math.max(0, ((xEnd + 4) - headX) / 20)
+        );
+        const f = runningFade;
+
+        const haloG = ctx.createLinearGradient(tailX, railY, headX, railY);
+        haloG.addColorStop(0, 'rgba(186, 154, 255, 0)');
+        haloG.addColorStop(0.55, isDark ? `rgba(196, 170, 255, ${(0.34 * f).toFixed(3)})` : `rgba(146, 108, 232, ${(0.28 * f).toFixed(3)})`);
+        haloG.addColorStop(0.92, isDark ? `rgba(252, 232, 182, ${(0.52 * f).toFixed(3)})` : `rgba(214, 160, 68, ${(0.46 * f).toFixed(3)})`);
+        haloG.addColorStop(1, 'rgba(255, 248, 224, 0)');
+        ctx.strokeStyle = haloG;
+        ctx.lineWidth = 5.4;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(tailX, railY);
+        ctx.lineTo(headX, railY);
+        ctx.stroke();
+
+        const coreG = ctx.createLinearGradient(tailX + tailLen * 0.22, railY, headX, railY);
+        coreG.addColorStop(0, 'rgba(220, 198, 255, 0)');
+        coreG.addColorStop(0.65, isDark ? `rgba(236, 222, 255, ${(0.72 * f).toFixed(3)})` : `rgba(164, 126, 242, ${(0.62 * f).toFixed(3)})`);
+        coreG.addColorStop(0.96, isDark ? `rgba(255, 252, 238, ${(0.96 * f).toFixed(3)})` : `rgba(228, 174, 76, ${(0.92 * f).toFixed(3)})`);
+        coreG.addColorStop(1, 'rgba(255, 250, 232, 0)');
+        ctx.strokeStyle = coreG;
+        ctx.lineWidth = 1.65;
+        ctx.beginPath();
+        ctx.moveTo(tailX + tailLen * 0.22, railY);
+        ctx.lineTo(headX, railY);
+        ctx.stroke();
+
+        if (headEdgeFade > 0.03) {
+          const ha = headEdgeFade * f;
+          drawFourPointStar(ctx, headX, railY, 2.3, isDark ? `rgba(255, 250, 232, ${ha.toFixed(3)})` : `rgba(224, 168, 66, ${ha.toFixed(3)})`);
+          cometTrailAcc += dt;
+          if (cometTrailAcc >= 0.065) {
+            cometTrailAcc = 0;
+            trails.push({
+              x: headX - 4 - Math.random() * 14,
+              y: railY + (Math.random() - 0.5) * 3,
+              vx: -(6 + Math.random() * 10),
+              vy: -(6 + Math.random() * 11),
+              r: 0.75 + Math.random() * 0.9,
+              life: 0,
+              maxLife: 0.55 + Math.random() * 0.35,
+              gold: Math.random() < 0.65,
+              star: false
+            });
+          }
+        }
+        ctx.restore();
+      }
+    }
+
+    // 4. Day/Night transition or completion sweep
+    if (sweepProgress >= 0) {
+      sweepProgress += dt * 1.15;
+      if (sweepProgress >= 1.15) {
+        sweepProgress = -1;
+      } else {
+        const sx = 12 + (w - 24) * sweepProgress;
+        const sw = 140;
+        const a = Math.sin(Math.min(1, sweepProgress) * Math.PI) * 0.86;
+        const sg = ctx.createLinearGradient(sx - sw, railY, sx + sw, railY);
+        sg.addColorStop(0, 'rgba(255,240,200,0)');
+        sg.addColorStop(0.5, isDark ? `rgba(255, 242, 204, ${a.toFixed(3)})` : `rgba(164, 126, 246, ${a.toFixed(3)})`);
+        sg.addColorStop(1, 'rgba(255,240,200,0)');
+        ctx.strokeStyle = sg;
+        ctx.lineWidth = 3.4;
+        ctx.beginPath();
+        ctx.moveTo(Math.max(12, sx - sw), railY);
+        ctx.lineTo(Math.min(w - 12, sx + sw), railY);
+        ctx.stroke();
+      }
+    }
+
+    // 5. Flight stardust trails & typing star sparks
+    for (let i = trails.length - 1; i >= 0; i -= 1) {
+      const p = trails[i];
+      p.life += dt;
+      if (p.life >= p.maxLife) {
+        trails.splice(i, 1);
+        continue;
+      }
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.vy *= 0.985;
+      const a = (1 - p.life / p.maxLife) * (isDark ? 0.88 : 0.72);
+      const col = p.gold
+        ? (isDark ? `rgba(255, 236, 184, ${a.toFixed(3)})` : `rgba(210, 154, 56, ${a.toFixed(3)})`)
+        : (isDark ? `rgba(226, 202, 255, ${a.toFixed(3)})` : `rgba(146, 108, 232, ${a.toFixed(3)})`);
+      const sr = p.r * (1 - 0.30 * (p.life / p.maxLife));
+      if (p.star) {
+        drawFourPointStar(ctx, p.x, p.y, sr * 1.2, col);
+      } else {
+        ctx.fillStyle = col;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, sr, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+  }
+
+  const PRESET_ORDER = ['orbit', 'mountain', 'off'];
+  let fallbackRunning = false;
+  let lastFallbackProbe = 0;
+
+  function probeRunningFallback(comp) {
+    if (!comp) return false;
+    try {
+      const btns = comp.querySelectorAll('button');
+      for (const b of btns) {
+        const label = `${b.getAttribute('aria-label') || ''} ${b.getAttribute('title') || ''}`.toLowerCase();
+        if (/\b(stop|cancel|abort)\b|停止|取消|终止/.test(label)) {
+          const r = b.getBoundingClientRect();
+          if (r.width > 12 && r.height > 12) return true;
+        }
+        const rect = b.querySelector('svg rect');
+        if (rect) {
+          const cs = getComputedStyle(b);
+          const bg = cs.backgroundColor || '';
+          const m = bg.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/);
+          if (m && +m[1] > 180 && +m[2] < 110 && +m[3] < 110) return true;
+        }
+      }
+    } catch (_) {}
+    return false;
+  }
+
+  function detectRunningState(ts) {
+    const petAI = window.__agyStarPetLastAI;
+    if (petAI && typeof petAI.active === 'boolean') return petAI.active;
+    if (ts - lastFallbackProbe > 240) {
+      lastFallbackProbe = ts;
+      fallbackRunning = probeRunningFallback(composerEl);
+    }
+    return fallbackRunning;
+  }
+
+  function tick(ts) {
+    if (destroyed) return;
+    rafId = requestAnimationFrame(tick);
+    if (document.hidden || prefs.preset === 'off') {
+      lastTs = ts;
+      return;
+    }
+    const dt = lastTs ? Math.min(0.05, Math.max(0.004, (ts - lastTs) / 1000)) : 0.016;
+    lastTs = ts;
+
+    if (!syncGeometry()) return;
+    applyThemeClass(false);
+
+    typingEnergy = Math.max(0, typingEnergy - dt * 0.85);
+    crestPulse = Math.max(0, crestPulse - dt * 3.0);
+
+    isRunning = detectRunningState(ts);
+    if (isRunning && !wasRunning) {
+      cometProgress = -0.14;
+      cometTrailAcc = 0;
+    }
+    runningFade = isRunning
+      ? Math.min(1, runningFade + dt * 2.2)
+      : Math.max(0, runningFade - dt * 2.2);
+
+    if (stageEl) {
+      stageEl.classList.toggle('running', isRunning);
+      stageEl.classList.toggle('typing', typingEnergy > 0.12);
+    }
+    if (wasRunning && !isRunning) {
+      sweepProgress = 0;
+      triggerAccentFlight();
+    }
+    wasRunning = isRunning;
+
+    if (prefs.preset === 'mountain') {
+      if (mtMoonGroup) {
+        const mScale = 1 + (isRunning ? 0.045 : 0.022) * Math.sin(ts * 0.0016) + typingEnergy * 0.03;
+        const mY = 22 + Math.sin(ts * 0.0012) * 0.9;
+        mtMoonGroup.setAttribute('transform', `translate(106, ${mY.toFixed(2)}) scale(${mScale.toFixed(3)})`);
+      }
+      if (mtCloudLeft) {
+        const driftL = Math.sin(ts * 0.00055) * 4.2;
+        mtCloudLeft.setAttribute('transform', `translate(${driftL.toFixed(2)}, 0)`);
+      }
+      if (mtCloudRight) {
+        const driftR = Math.cos(ts * 0.00062) * 3.6;
+        mtCloudRight.setAttribute('transform', `translate(${driftR.toFixed(2)}, 0)`);
+      }
+      if (mtMidStar) {
+        // Gentle bobbing of the sculpted starlight skiff (x=284) + soft lantern pulse on typing
+        const bY = 21.5 + Math.sin(ts * 0.0015) * 0.75;
+        const bRot = Math.sin(ts * 0.0011) * 1.3;
+        const bScale = 1 + crestPulse * 0.04;
+        mtMidStar.setAttribute('transform', `translate(284, ${bY.toFixed(2)}) rotate(${bRot.toFixed(2)}) scale(${bScale.toFixed(3)})`);
+      }
+      updateCrane(dt);
+    } else {
+      const outerSpeed = isRunning ? 52 : (15 + typingEnergy * 24);
+      const innerSpeed = isRunning ? -76 : (-22 - typingEnergy * 36);
+      outerAngle = (outerAngle + outerSpeed * dt) % 360;
+      innerAngle = (innerAngle + innerSpeed * dt) % 360;
+      if (astrolabeOuter) astrolabeOuter.setAttribute('transform', `translate(93, 27) rotate(${outerAngle.toFixed(2)})`);
+      if (astrolabeInner) astrolabeInner.setAttribute('transform', `translate(93, 27) rotate(${innerAngle.toFixed(2)})`);
+      if (astrolabeCore) {
+        const pulse = 1 + (isRunning ? 0.10 : 0.045) * Math.sin(ts * (isRunning ? 0.006 : 0.0024)) + typingEnergy * 0.06;
+        astrolabeCore.setAttribute('transform', `translate(93, 27) scale(${pulse.toFixed(3)})`);
+      }
+      if (midStarCrest) {
+        const cScale = 1 + 0.035 * Math.sin(ts * 0.0020) + crestPulse * 0.11 + (isRunning ? 0.05 : 0);
+        const cRot = typingEnergy * 6;
+        midStarCrest.setAttribute('transform', `translate(96, 13) scale(${cScale.toFixed(3)}) rotate(${cRot.toFixed(1)})`);
+      }
+      if (midMoonNode) {
+        const mY = 9 + Math.sin(ts * 0.0018) * 1.1;
+        midMoonNode.setAttribute('transform', `translate(274, ${mY.toFixed(2)})`);
+      }
+      updateButterfly(dt);
+    }
+
+    renderCanvas(dt);
+  }
+
+  function onInput(e) {
+    if (prefs.preset === 'off') return;
+    if (e.target && e.target.closest && e.target.closest('.surface-composer')) {
+      spawnTypingBurst();
+    }
+  }
+
+  function onFocusIn(e) {
+    if (prefs.preset === 'off') return;
+    if (e.target && e.target.closest && e.target.closest('.surface-composer')) {
+      const now = Date.now();
+      if (now - lastFocusFlightAt > 26000) {
+        lastFocusFlightAt = now;
+        spawnTypingBurst();
+      }
+    }
+  }
+
+  function setPreset(next) {
+    const val = normalizePreset(next);
+    prefs.preset = val;
+    savePrefs(prefs);
+    applyPresetClass();
+    renderPresetScene();
+    if (val !== 'off') {
+      syncGeometry();
+      sweepProgress = 0;
+      triggerAccentFlight();
+    }
+  }
+
+  function onCommand(e) {
+    const act = e?.detail?.action;
+    if (act === 'set-preset') setPreset(e.detail.preset);
+    else if (act === 'flight') {
+      if (prefs.preset !== 'off') {
+        sweepProgress = 0;
+        triggerAccentFlight();
+      }
+    } else if (act === 'query') {
+      window.dispatchEvent(new CustomEvent('agy-star-composer-state', { detail: { preset: prefs.preset } }));
+    }
+  }
+
+  function onKeyDown(e) {
+    if ((e.metaKey || e.ctrlKey) && e.shiftKey && !e.altKey && (e.key === 'D' || e.key === 'd')) {
+      e.preventDefault();
+      const idx = PRESET_ORDER.indexOf(prefs.preset);
+      const next = PRESET_ORDER[(idx + 1) % PRESET_ORDER.length];
+      setPreset(next);
+    }
+  }
+
+  function destroy() {
+    destroyed = true;
+    cancelAnimationFrame(rafId);
+    if (resizeObs) { try { resizeObs.disconnect(); } catch (_) {} }
+    document.removeEventListener('input', onInput, true);
+    document.removeEventListener('focusin', onFocusIn, true);
+    window.removeEventListener('keydown', onKeyDown, true);
+    window.removeEventListener('agy-star-composer-command', onCommand);
+    stageEl?.remove();
+    styleEl?.remove();
+    delete window[STATE_KEY];
+  }
+
+  function boot() {
+    if (!document.body) {
+      setTimeout(boot, 300);
+      return;
+    }
+    ensureStyle();
+    initDust();
+    buildDOM();
+    if (typeof ResizeObserver === 'function') {
+      resizeObs = new ResizeObserver(() => syncGeometry());
+    }
+    document.addEventListener('input', onInput, true);
+    document.addEventListener('focusin', onFocusIn, true);
+    window.addEventListener('keydown', onKeyDown, true);
+    window.addEventListener('agy-star-composer-command', onCommand);
+    window.dispatchEvent(new CustomEvent('agy-star-composer-state', { detail: { preset: prefs.preset } }));
+    rafId = requestAnimationFrame(tick);
+  }
+
+  window[STATE_KEY] = {
+    installed: true,
+    setPreset,
+    fly: triggerAccentFlight,
+    getPreset: () => prefs.preset,
+    destroy
+  };
+
+  if (document.readyState === 'loading') {
+    window.addEventListener('DOMContentLoaded', boot, { once: true });
+  } else {
+    boot();
+  }
+})();

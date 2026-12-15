@@ -2,11 +2,11 @@
 
 # ✦ Antigravity Starlight Suite
 
-**Non-invasive `Antigravity, GO!!!` Launch Splash, Starlight Theme, Starburst Comet Engine, Showcase Recording Mode, Cat-Girl Pet, Reasoning Effort Slider & Optional `zh-CN` Localization Suite for Google Antigravity**
+**Non-invasive Dynamic Composer Dioramas (`v0.3.0-rc1`), `Antigravity, GO!!!` Launch Splash, Starlight Theme, Starburst Comet Engine, 6-State Live2D Pet, Reasoning Effort Slider & Optional `zh-CN` Localization Suite for Google Antigravity**
 
 > **License Scope**: Code is **MIT** / Character & artwork assets are **non-commercial** (see [`NOTICE.md`](./NOTICE.md)) · **Security**: Local CDP port binds strictly to **`127.0.0.1`** (never exposed to LAN or Internet)
 
-[![Version](https://img.shields.io/badge/Release-v0.2.4_6--State_Live2D_Pet-ec4899.svg)](#v020-starburst--showcase-preview)
+[![Version](https://img.shields.io/badge/Pre--Release-v0.3.0--rc1_Composer_Dioramas-8b5cf6.svg)](#whats-inside-v030-rc1)
 [![License: MIT](https://img.shields.io/badge/License-MIT_(Code)-7c5cff.svg)](./LICENSE)
 [![Zero Invasive](https://img.shields.io/badge/Injection-100%25_Zero--Invasive_CDP-38bdf8.svg)](#how-it-works)
 [![i18n](https://img.shields.io/badge/Localization-Optional_zh--CN_Pack-f472b6.svg)](#installation)
@@ -36,9 +36,20 @@ English | [简体中文](./README.md)
 
 ---
 
-## ✨ What's Inside (`v0.2.4`)
+## ✨ What's Inside (`v0.3.0-rc1`)
 
 One zero-dependency, **100% non-invasive** suite that transforms Google Antigravity's desktop UI via local Chrome DevTools Protocol (CDP) runtime injection — **never touching `Antigravity.app`, `Antigravity.exe`, or `app.asar`**.
+
+### 0. 🌌 New in `v0.3.0-rc1` — Dynamic Composer Dioramas (`star-composer.js`)
+- **Two Switchable Low-Profile Presets (Instant Switching, Zero Restart, `--no-skin` Friendly)**:
+  - **✨ Starlight Orbit (`orbit`)**: slender faceted amethyst needle crystals + asymmetric constellation ribbon (off-center 4-point star crest & luminous crescent) + counter-rotating astrolabe + translucent starlight butterfly perched on the crystal peak.
+  - **⛰️ Violet Mist Mountain (`mountain`)**: layered Eastern ink-violet mountain peaks with silver-gold moonlit ridges + gnarled Song-style ridge pine + unobstructed 3-tier lantern pagoda at the slope toe + mid-span solitary starlight skiff with warm bow lantern + veiled cold crescent moon + fine-brush red-crowned starlight crane.
+- **Four-State Live Reactive Physics**:
+  - **Calm Idle**: low-profile (`~48px`) above the composer without obscuring the last chat line, 0% CPU when unfocused;
+  - **Typing**: natural bell-weighted optical ripples & rising stardust/firefly motes (more restrained in Mountain mode);
+  - **AI Running (Official Fiber `runState` + `--no-pet` Fallback)**: 3-layer feathered edge-to-edge comet energy strand gliding cleanly across the top rail, launching a completion sweep & butterfly/crane flight when the turn finishes;
+  - **Automatic Day/Night Palette Sync**: seamlessly adapts between deep violet-gold night and soft celadon-violet ink-wash light themes.
+- **Smart Stacking & Dock Avoidance**: stays cleanly behind Model / Usage / Slash popovers, and automatically lifts onto the top edge of attached cards such as the **Queued messages** bar without overlap.
 
 ### 1. 🚀 `Antigravity, GO!!!` Cold-Boot Launch Splash, Starlight Wallpapers & 8-State Almanac (`star-skin.js`)
 - **🚀 New in `v0.2.2` — `Antigravity, GO!!!` Rocket Liftoff Splash Screen**:
@@ -83,6 +94,7 @@ One zero-dependency, **100% non-invasive** suite that transforms Google Antigrav
 | Shortcut (macOS / Windows) | Action |
 | --- | --- |
 | `Cmd+Shift+B` / `Ctrl+Shift+B` | Cycle wallpapers & instant toggle off |
+| `Cmd+Shift+D` / `Ctrl+Shift+D` | Cycle dynamic composer dioramas (Orbit / Mountain / Off) |
 | `Cmd+Shift+M` / `Ctrl+Shift+M` | Instant hide/show cat-girl pet widget |
 | `Esc` | Instant clean exit from 🎬 Showcase Mode |
 | Bottom-right **✦ Pill** | Open skin panel (wallpapers, glass mode, Starburst & Showcase controls, 8-state slogans) |
@@ -156,13 +168,14 @@ node scripts/launch-starlight.mjs --bundle dist/custom.js
 
 ---
 
-## 🗺️ `v0.2.4` Live & `v0.3` Roadmap
+## 🗺️ `v0.3.0-rc1` Live & Roadmap
 
-- ✅ **Live in `v0.2.x`**: 4-Tier Dynamic Sky (`Soft` / `Vivid` / `Starburst` / `Off`) + Showcase Mode + 8-State Almanac + Windows GUI Installer (with Node sidecar exclusion, high-DPI vector chrome icons, composer Stop button fix & dark-mode topbar corner-block cleanup with legible transparent topbar) + 4-Slot Wallpaper Studio + Full EN/`zh-CN` Runtime + `--no-skin` Mode + Continuous Pet Size Slider (`72–225px`) + Cross-Restart Persistence & `0px` Floor Docking!
-- ✅ **🚀 `Antigravity, GO!!!` Launch Splash (`v0.2.2`) & 🐱 6-State Live2D Synced Full-Body Pet (`v0.2.4`)**: Live now!
-- **✨ `v0.3` Milestone — Live Character Wallpapers (Hybrid Micro-Motion)**: optional loop-locked subtle hair/eyelash motion wallpaper mode.
-- **🐱 Starlight Cat Pet 2.0 (HD Turnaround & Live State Sync)**: multi-frame animations built from high-res turnaround sheets — gentle idle breathing, focused coding while AI is generating, and automatic `DeepSleep...` napping when idle.
-- **💥 Playful Error Easter-Egg FX (Optional Toggle)**: optional lightweight `biu~boom!!!` animation on service overload or error banners to make debugging less stressful.
+- ✅ **Live in `v0.2.x`**: 4-Tier Dynamic Sky (`Soft` / `Vivid` / `Starburst` / `Off`) + Showcase Mode + 8-State Almanac + Windows GUI Installer + 4-Slot Wallpaper Studio + Full EN/`zh-CN` Runtime + `--no-skin` Mode + 🚀 `Antigravity, GO!!!` Launch Splash (`v0.2.2`) + 🐱 6-State Live2D Official `runState` Synced Pet (`v0.2.4`).
+- ✅ **🌌 `v0.3.0-rc1` Pre-Release Live**: Dynamic Composer Dioramas (**Starlight Orbit** × **Violet Mist Mountain**) + 4-state live reactivity + smart popover stacking & queued-message bar avoidance.
+- **🌸 `v0.3.0` Stable**: add the 3rd preset (**Starlight Lily Garden**) and polish RC feedback before promoting to Latest.
+- **🎬 `v0.4.0` Dynamic Animation Milestone**:
+  - **Live Character Wallpapers**: loop-locked subtle micro-motion wallpaper engine;
+  - **Animated Character Launch Splash**: cinema-grade animated character greeting transitioning into the Starlight workspace.
 - **🎨 Full Community Theme & Pet Pack Spec**: extend the 4-slot wallpaper config to support one-click drop-in custom pet sprites and sound packs.
 
 ---

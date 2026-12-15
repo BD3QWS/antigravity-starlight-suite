@@ -5,7 +5,7 @@
   if (!Array.isArray(WALLPAPERS) || WALLPAPERS.length === 0) return;
   if (location.protocol === 'plugin:') return;
 
-  const { withZh = true, includeMotion = true, includePet = true, taskUiCss = '' } = config || {};
+  const { withZh = true, includeMotion = true, includePet = true, includeComposer = true, taskUiCss = '' } = config || {};
   const t = (zh, en) => withZh ? zh : en;
 
   const STATE_KEY = '__agyStarSkinRuntimeV15_15';
@@ -2432,6 +2432,15 @@
             <button type="button" class="agy-sp-btn" data-slogan="preview">${t('预览8境', 'Preview 8')}</button>
           </div>
         </div>
+        <div class="agy-sp-row" data-feature="composer">
+          <div class="agy-sp-row-head"><span>${t('输入栏美化 · 星穹微缩景', 'Composer diorama')}</span></div>
+          <div class="agy-sp-grid" style="grid-template-columns:1fr 1fr 1fr 1fr;">
+            <button type="button" class="agy-sp-btn" data-composer-act="orbit">${t('星轨月台', 'Orbit')}</button>
+            <button type="button" class="agy-sp-btn" data-composer-act="mountain">${t('紫雾星山', 'Mountain')}</button>
+            <button type="button" class="agy-sp-btn" data-composer-act="off">${t('关闭', 'Off')}</button>
+            <button type="button" class="agy-sp-btn" data-composer-act="flight" title="${t('触发星蝶/星鹤巡航试飞', 'Trigger butterfly/crane flight')}">${t('✨ 试飞', '✨ Fly')}</button>
+          </div>
+        </div>
         <div class="agy-sp-row">
           <div class="agy-sp-row-head"><span>${t('开机动画 · Antigravity, GO!!!', 'Startup splash · Antigravity, GO!!!')}</span></div>
           <div class="agy-sp-grid" style="grid-template-columns:1fr 1fr 1fr;">
@@ -2440,7 +2449,7 @@
             <button type="button" class="agy-sp-btn" data-splash-act="replay">${t('▶ 重播', '▶ Replay')}</button>
           </div>
         </div>
-        <div class="agy-sp-hint">${t('⌘⇧B 切壁纸 · ⌘⇧M 开关猫娘 · 右键猫娘换款', 'Ctrl/Cmd+Shift+B cycles wallpapers')}</div>
+        <div class="agy-sp-hint">${t('⌘⇧B 切壁纸 · ⌘⇧D 切输入栏 · ⌘⇧M 开关猫娘', 'Ctrl/Cmd+Shift+B wallpapers · +D diorama')}</div>
       </div>
       <div id="agy-star-switcher-pill">
         <button type="button" data-role="cycle"><span class="agy-sp-pill-label">${t('✦ 壁纸', '✦ Wallpaper')}</span></button>
@@ -2473,6 +2482,7 @@
 
     if (!includeMotion) uiWrap.querySelector('[data-feature="motion"]')?.remove();
     if (!includePet) uiWrap.querySelector('[data-feature="pet"]')?.remove();
+    if (!includeComposer) uiWrap.querySelector('[data-feature="composer"]')?.remove();
 
     uiWrap.querySelector('[data-role="cycle"]').addEventListener('click', (e) => {
       e.stopPropagation();
@@ -2538,6 +2548,29 @@
         renderSwitcherUI();
       });
     }
+    const syncComposerButtons = (preset) => {
+      for (const btn of uiWrap.querySelectorAll('[data-composer-act]')) {
+        const act = btn.getAttribute('data-composer-act');
+        if (act === 'flight') continue;
+        btn.classList.toggle('active', act === preset);
+      }
+    };
+    for (const btn of uiWrap.querySelectorAll('[data-composer-act]')) {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const act = btn.getAttribute('data-composer-act');
+        if (act === 'flight') {
+          window.dispatchEvent(new CustomEvent('agy-star-composer-command', { detail: { action: 'flight' } }));
+        } else {
+          window.dispatchEvent(new CustomEvent('agy-star-composer-command', { detail: { action: 'set-preset', preset: act } }));
+          syncComposerButtons(act);
+        }
+      });
+    }
+    window.addEventListener('agy-star-composer-state', (e) => {
+      syncComposerButtons(e?.detail?.preset || 'orbit');
+    });
+    window.dispatchEvent(new CustomEvent('agy-star-composer-command', { detail: { action: 'query' } }));
     for (const btn of uiWrap.querySelectorAll('[data-splash-act]')) {
       btn.addEventListener('click', (e) => {
         e.stopPropagation();
