@@ -286,12 +286,20 @@
         border-radius: 8px;
       }
 
-      /* Unified translucent top bar (zero breadcrumb title bubble, seamless window controls & legible actions) */
-      html.agy-star-on :is(header, .titlebar, [role="tablist"], [data-agy-star-topbar]) {
+      /* Tab lists keep light glass; main top bar stays 100% transparent so wallpaper artwork reaches the top edge unobstructed */
+      html.agy-star-on [role="tablist"] {
         background-color: var(--agy-star-header-bg) !important;
-        backdrop-filter: blur(16px) saturate(130%) !important;
-        -webkit-backdrop-filter: blur(16px) saturate(130%) !important;
+        backdrop-filter: blur(16px) saturate(125%) !important;
+        -webkit-backdrop-filter: blur(16px) saturate(125%) !important;
         border-color: var(--agy-star-border) !important;
+      }
+      html.agy-star-on :is(header, .titlebar, [data-agy-star-topbar]) {
+        background-color: transparent !important;
+        background-image: none !important;
+        backdrop-filter: none !important;
+        -webkit-backdrop-filter: none !important;
+        box-shadow: none !important;
+        border-color: transparent !important;
         color: var(--agy-star-header-ink);
         --foreground: var(--agy-star-header-ink);
         --muted-foreground: var(--agy-star-header-muted);
@@ -832,7 +840,7 @@
       html.style.setProperty('--agy-star-base', '#0c0a18');
       html.style.setProperty('--agy-star-sidebar-bg', `rgba(14, 11, 26, ${sc(0.32)})`);
       html.style.setProperty('--agy-star-sidebar-action-bg', 'rgba(22, 16, 42, 0.96)');
-      html.style.setProperty('--agy-star-header-bg', `rgba(14, 11, 26, ${sc(0.46)})`);
+      html.style.setProperty('--agy-star-header-bg', `rgba(14, 11, 26, ${sc(0.24)})`);
       html.style.setProperty('--agy-star-header-ink', '#f5f1ff');
       html.style.setProperty('--agy-star-header-muted', 'rgba(236, 229, 255, 0.88)');
       html.style.setProperty('--agy-star-header-shadow', '0 1px 2px rgba(8, 5, 20, 0.72)');
@@ -855,7 +863,7 @@
       html.style.setProperty('--agy-star-base', '#f6f2ff');
       html.style.setProperty('--agy-star-sidebar-bg', `rgba(248, 244, 255, ${sc(0.26)})`);
       html.style.setProperty('--agy-star-sidebar-action-bg', 'rgba(244, 238, 255, 0.96)');
-      html.style.setProperty('--agy-star-header-bg', `rgba(248, 244, 255, ${sc(0.42)})`);
+      html.style.setProperty('--agy-star-header-bg', `rgba(248, 244, 255, ${sc(0.20)})`);
       html.style.setProperty('--agy-star-header-ink', '#1f1936');
       html.style.setProperty('--agy-star-header-muted', 'rgba(45, 34, 74, 0.88)');
       html.style.setProperty('--agy-star-header-shadow', '0 1px 2px rgba(255, 255, 255, 0.75)');
