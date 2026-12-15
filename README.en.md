@@ -6,7 +6,7 @@
 
 > **License Scope**: Code is **MIT** / Character & artwork assets are **non-commercial** (see [`NOTICE.md`](./NOTICE.md)) · **Security**: Local CDP port binds strictly to **`127.0.0.1`** (never exposed to LAN or Internet)
 
-[![Version](https://img.shields.io/badge/Release-v0.2.3_Coding_Pet_2.0-ec4899.svg)](#v020-starburst--showcase-preview)
+[![Version](https://img.shields.io/badge/Release-v0.2.4_6--State_Live2D_Pet-ec4899.svg)](#v020-starburst--showcase-preview)
 [![License: MIT](https://img.shields.io/badge/License-MIT_(Code)-7c5cff.svg)](./LICENSE)
 [![Zero Invasive](https://img.shields.io/badge/Injection-100%25_Zero--Invasive_CDP-38bdf8.svg)](#how-it-works)
 [![i18n](https://img.shields.io/badge/Localization-Optional_zh--CN_Pack-f472b6.svg)](#installation)
@@ -36,7 +36,7 @@ English | [简体中文](./README.md)
 
 ---
 
-## ✨ What's Inside (`v0.2.3`)
+## ✨ What's Inside (`v0.2.4`)
 
 One zero-dependency, **100% non-invasive** suite that transforms Google Antigravity's desktop UI via local Chrome DevTools Protocol (CDP) runtime injection — **never touching `Antigravity.app`, `Antigravity.exe`, or `app.asar`**.
 
@@ -67,9 +67,9 @@ One zero-dependency, **100% non-invasive** suite that transforms Google Antigrav
 - **🎬 Showcase Recording Mode**: auto-collapses sidebar and hides suggested prompt rows while preserving Antigravity's iconic centered logo, slogan, and glass composer; boosts sky/meteor density with `~1.40s` rapid comets and direct **Full Whiteout (420ms cut)** or **Soft Radiance** toggles (`Esc` exits cleanly anytime).
 - **Battery-Friendly & Crash-Proof**: 30fps cap, DPR ≤ 1.5, **0% CPU when unfocused**, and NaN-clamped animation guard.
 
-### 3. Interactive Cat-Girl Desktop Pet (`star-pet.js`, Upgraded in `v0.2.3`)
-- **Two Switchable Styles**: classic cool-porcelain `:3` blinking portrait + **all-new HD full-body coding chibi** modeled from the character turnaround sheet (**2-frame casual laptop idle** with ear twitch & tail sway → **focused busy typing** automatically while AI is generating → **double peace-sign cheer** on task completion or gentle poke).
-- **Crisp Layered SVG Manga Thought Bubbles**: react to pokes and celebrate when AI finishes generating, with `72–225px` smooth size slider, cross-restart Cookie persistence & `0px` floor docking.
+### 3. Interactive Cat-Girl Desktop Pet (`star-pet.js`, Upgraded in `v0.2.4`)
+- **Two Switchable Styles**: classic cool-porcelain `:3` blinking portrait + **all-new 6-state full-body animated chibi** (**72-frame Live2D calm standing idle with zero laptop** → **12fps native-speed happy jump with heart when poked** → **smooth laptop pull-out & calm typing loop** triggered strictly by Antigravity's official React Fiber `runState` → **75s+ long-task chin-rest thinking easter egg** → **one-shot celebration laugh & laptop stow** when the entire turn completes).
+- **Crisp Layered SVG Manga Thought Bubbles**: extended `5.5s` task-done & `4.5s` poke display duration, `72–225px` smooth size slider, cross-restart Cookie persistence & `0px` floor docking.
 - **Clean Open SFX**: calibrated gentle volume curve with **Bubble Pop**, **Wooden Tap**, or **Mute**; free drag + edge docking.
 
 ### 4. Built-in Optional `zh-CN` Localization & Reasoning Effort Slider
@@ -156,10 +156,10 @@ node scripts/launch-starlight.mjs --bundle dist/custom.js
 
 ---
 
-## 🗺️ `v0.2.3` Live & `v0.3` Roadmap
+## 🗺️ `v0.2.4` Live & `v0.3` Roadmap
 
 - ✅ **Live in `v0.2.x`**: 4-Tier Dynamic Sky (`Soft` / `Vivid` / `Starburst` / `Off`) + Showcase Mode + 8-State Almanac + Windows GUI Installer (with Node sidecar exclusion, high-DPI vector chrome icons, composer Stop button fix & dark-mode topbar corner-block cleanup with legible transparent topbar) + 4-Slot Wallpaper Studio + Full EN/`zh-CN` Runtime + `--no-skin` Mode + Continuous Pet Size Slider (`72–225px`) + Cross-Restart Persistence & `0px` Floor Docking!
-- ✅ **🚀 `Antigravity, GO!!!` Launch Splash (`v0.2.2`) & 🐱 Full-Body 3-State Coding Pet (`v0.2.3`)**: Live now!
+- ✅ **🚀 `Antigravity, GO!!!` Launch Splash (`v0.2.2`) & 🐱 6-State Live2D Synced Full-Body Pet (`v0.2.4`)**: Live now!
 - **✨ `v0.3` Milestone — Live Character Wallpapers (Hybrid Micro-Motion)**: optional loop-locked subtle hair/eyelash motion wallpaper mode.
 - **🐱 Starlight Cat Pet 2.0 (HD Turnaround & Live State Sync)**: multi-frame animations built from high-res turnaround sheets — gentle idle breathing, focused coding while AI is generating, and automatic `DeepSleep...` napping when idle.
 - **💥 Playful Error Easter-Egg FX (Optional Toggle)**: optional lightweight `biu~boom!!!` animation on service overload or error banners to make debugging less stressful.

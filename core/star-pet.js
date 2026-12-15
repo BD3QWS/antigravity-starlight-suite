@@ -8,9 +8,9 @@
   const t = (zh, en) => withZh === false ? en : zh;
   const SIZE_MIN = 72;
   const SIZE_MAX = 225;
-  const STATE_KEY = '__agyStarPetRuntimeV5_4';
+  const STATE_KEY = '__agyStarPetRuntimeV5_8';
   const PREF_KEY = 'agyStarPetPrefsV3';
-  for (const oldKey of ['__agyStarPetRuntimeV1', '__agyStarPetRuntimeV2', '__agyStarPetRuntimeV3', '__agyStarPetRuntimeV4', '__agyStarPetRuntimeV5', '__agyStarPetRuntimeV5_1', '__agyStarPetRuntimeV5_2', '__agyStarPetRuntimeV5_3', STATE_KEY]) {
+  for (const oldKey of ['__agyStarPetRuntimeV1', '__agyStarPetRuntimeV2', '__agyStarPetRuntimeV3', '__agyStarPetRuntimeV4', '__agyStarPetRuntimeV5', '__agyStarPetRuntimeV5_1', '__agyStarPetRuntimeV5_2', '__agyStarPetRuntimeV5_3', '__agyStarPetRuntimeV5_4', '__agyStarPetRuntimeV5_5', '__agyStarPetRuntimeV5_6', '__agyStarPetRuntimeV5_7', STATE_KEY]) {
     try { window[oldKey]?.destroy?.(); } catch (_) {}
   }
 
@@ -177,6 +177,12 @@
 
   let mood = 'idle';          // 'idle' | 'blink' | 'proud' | 'sad'
   let moodTimer = null;
+  let codingPhase = 'idle';   // 'idle' | 'poke' | 'start' | 'busy' | 'think' | 'happy'
+  let codingPhaseTimer = null;
+  let workCycleTimer = null;
+  let idleConfirmStreak = 0;
+  let lastChatTextLen = -1;
+  let lastChatChangeAt = 0;
   let blinkTimer = null;
   let blinkSubTimer = null;
   let bubbleTimer = null;
@@ -227,6 +233,9 @@
         transition: filter 0.18s ease, transform 0.12s cubic-bezier(0.22, 1.2, 0.36, 1) !important;
         animation: agyStarPetBreathe 3.4s ease-in-out infinite !important;
       }
+      #agy-star-pet-host.pack-coding #agy-star-pet-sprite {
+        animation: none !important;
+      }
       #agy-star-pet-host.squished #agy-star-pet-sprite {
         animation: none !important;
         transform: scale(1.10, 0.85) !important;
@@ -241,10 +250,10 @@
       #agy-star-pet-sprite:hover {
         filter: drop-shadow(0 8px 18px rgba(122, 86, 224, 0.34)) !important;
       }
-      #agy-star-pet-sprite.hop {
+      #agy-star-pet-host #agy-star-pet-sprite.hop {
         animation: agyStarPetHop 0.44s cubic-bezier(0.22, 1.4, 0.36, 1) !important;
       }
-      #agy-star-pet-sprite.wiggle {
+      #agy-star-pet-host #agy-star-pet-sprite.wiggle {
         animation: agyStarPetWiggle 0.45s ease-in-out !important;
       }
       #agy-star-pet-sprite img {
@@ -532,6 +541,42 @@
     setTimeout(() => spriteBox?.classList.remove(cls), 500);
   }
 
+  function applyCodingSprite(phase, forceRestart = false) {
+    if (!spriteBox || prefs.pack !== 'coding') return;
+    const targetSrc = phase === 'poke'
+      ? (ASSETS.coding_poke || ASSETS.coding_idle)
+      : phase === 'start'
+        ? (ASSETS.coding_start || ASSETS.coding_busy || ASSETS.coding_idle)
+        : phase === 'busy'
+          ? (ASSETS.coding_busy || ASSETS.coding_idle)
+          : phase === 'think'
+            ? (ASSETS.coding_think || ASSETS.coding_busy || ASSETS.coding_idle)
+            : phase === 'happy'
+              ? (ASSETS.coding_happy || ASSETS.coding_idle)
+              : ASSETS.coding_idle;
+    if (!forceRestart && codingImg && codingImg.getAttribute('data-phase') === phase) return;
+    const nextImg = document.createElement('img');
+    nextImg.alt = t("星语猫娘", "Starlight cat");
+    nextImg.draggable = false;
+    nextImg.setAttribute('data-phase', phase);
+    nextImg.addEventListener('load', applyPosition, { once: true });
+    nextImg.src = targetSrc;
+    if (codingImg && codingImg.parentNode === spriteBox) {
+      spriteBox.replaceChild(nextImg, codingImg);
+    } else {
+      spriteBox.innerHTML = '';
+      spriteBox.appendChild(nextImg);
+    }
+    codingImg = nextImg;
+  }
+
+  function setCodingPhase(nextPhase, forceRestart = false) {
+    codingPhase = nextPhase;
+    if (prefs.pack === 'coding') {
+      applyCodingSprite(nextPhase, forceRestart);
+    }
+  }
+
   function renderFrame() {
     if (!spriteBox) return;
     if (prefs.pack === 'bust') {
@@ -539,16 +584,8 @@
       for (const [k, img] of Object.entries(bustImgs)) {
         img.classList.toggle('active', k === target);
       }
-    } else if (codingImg) {
-      const targetMood = mood === 'proud'
-        ? 'happy'
-        : (mood === 'busy' && ASSETS.coding_busy) ? 'busy' : 'idle';
-      if (codingImg.getAttribute('data-mood') !== targetMood) {
-        codingImg.setAttribute('data-mood', targetMood);
-        codingImg.src = targetMood === 'happy'
-          ? ASSETS.coding_happy
-          : targetMood === 'busy' ? ASSETS.coding_busy : ASSETS.coding_idle;
-      }
+    } else {
+      applyCodingSprite(codingPhase, false);
     }
   }
 
@@ -558,7 +595,7 @@
     renderFrame();
     if (holdMs > 0) {
       moodTimer = setTimeout(() => {
-        mood = (wasGenerating && prefs.pack === 'coding' && ASSETS.coding_busy) ? 'busy' : 'idle';
+        mood = 'idle';
         renderFrame();
       }, holdMs);
     }
@@ -604,6 +641,7 @@
 
   function rebuildSpriteDOM() {
     if (!spriteBox) return;
+    if (hostEl) hostEl.classList.toggle('pack-coding', prefs.pack === 'coding');
     spriteBox.innerHTML = '';
     bustImgs = {};
     codingImg = null;
@@ -621,19 +659,14 @@
         bustImgs[key] = img;
       }
     } else {
-      for (const k of ['coding_idle', 'coding_busy', 'coding_happy']) {
+      for (const k of ['coding_idle', 'coding_poke', 'coding_start', 'coding_busy', 'coding_think', 'coding_happy']) {
         if (ASSETS[k]) {
           const pre = new Image();
           pre.src = ASSETS[k];
         }
       }
-      codingImg = document.createElement('img');
-      codingImg.alt = t("敲代码星语猫娘", "Coding Starlight cat");
-      codingImg.draggable = false;
-      codingImg.setAttribute('data-mood', 'idle');
-      codingImg.addEventListener('load', applyPosition, { once: true });
-      codingImg.src = ASSETS.coding_idle;
-      spriteBox.appendChild(codingImg);
+      codingPhase = wasGenerating ? 'busy' : 'idle';
+      applyCodingSprite(codingPhase, true);
     }
     renderFrame();
   }
@@ -641,7 +674,7 @@
   function getPetMetrics() {
     const w = prefs.size;
     const measuredH = spriteBox?.offsetHeight || hostEl?.offsetHeight || 0;
-    const fallbackRatio = prefs.pack === 'bust' ? (267 / 320) : (377 / 320);
+    const fallbackRatio = prefs.pack === 'bust' ? (267 / 320) : (245 / 208);
     const h = measuredH > 20 ? measuredH : Math.round(w * fallbackRatio);
     return { w, h };
   }
@@ -678,6 +711,7 @@
   function syncThemeAndMenu() {
     if (!hostEl) return;
     hostEl.classList.toggle('dark', detectDark());
+    hostEl.classList.toggle('pack-coding', prefs.pack === 'coding');
     hostEl.classList.toggle('hidden', !prefs.visible);
     hostEl.classList.toggle('menu-open', menuOpen);
     if (!menuEl) return;
@@ -707,37 +741,287 @@
 
     if (pokeTimes.length >= 4) {
       pokeTimes = [];
-      setMood('sad', 3200);
+      if (prefs.pack === 'bust') setMood('sad', 3200);
       triggerAnim('wiggle');
       playSfx('sad');
-      showBubble(pickRandomLine(SAD_LINES), 3200);
+      showBubble(pickRandomLine(SAD_LINES), 4500);
     } else {
-      setMood('proud', prefs.pack === 'bust' ? 1400 : 2600);
+      if (prefs.pack === 'bust') {
+        setMood('proud', 1400);
+      } else if (!wasGenerating && (codingPhase === 'idle' || codingPhase === 'poke') && ASSETS.coding_poke) {
+        clearTimeout(codingPhaseTimer);
+        setCodingPhase('poke', true);
+        codingPhaseTimer = setTimeout(() => {
+          if (!destroyed && !wasGenerating && codingPhase === 'poke') setCodingPhase('idle', true);
+        }, 3580);
+      }
       triggerAnim('hop');
       playSfx('release');
-      showBubble(pickRandomLine(PET_LINES), 3200);
+      showBubble(pickRandomLine(PET_LINES), 4500);
     }
+  }
+
+  function scheduleWorkCycle(nextMode) {
+    clearTimeout(workCycleTimer);
+    if (destroyed || !wasGenerating || prefs.pack !== 'coding') return;
+    if (nextMode === 'busy') {
+      if (ASSETS.coding_start && codingPhase !== 'busy') {
+        setCodingPhase('start', true);
+        clearTimeout(codingPhaseTimer);
+        codingPhaseTimer = setTimeout(() => {
+          if (!destroyed && wasGenerating && prefs.pack === 'coding') {
+            setCodingPhase('busy', true);
+            if (ASSETS.coding_think) {
+              workCycleTimer = setTimeout(() => scheduleWorkCycle('think'), 75000);
+            }
+          }
+        }, 1320);
+      } else {
+        setCodingPhase('busy', true);
+        if (ASSETS.coding_think) {
+          workCycleTimer = setTimeout(() => scheduleWorkCycle('think'), 75000);
+        }
+      }
+    } else if (nextMode === 'think' && ASSETS.coding_think) {
+      setCodingPhase('think', true);
+      workCycleTimer = setTimeout(() => scheduleWorkCycle('busy'), 6000);
+    }
+  }
+
+  function getChatContentLength() {
+    const scope = document.querySelector('.agy-sheet') || document.querySelector('main');
+    return scope ? (scope.textContent || '').length : -1;
+  }
+
+  function isVisibleEl(el, minSize = 6, maxW = 240, maxH = 120) {
+    if (!el) return false;
+    if (el.closest('[role="dialog"], [role="menu"], [role="listbox"], #agy-star-pet-host, [data-agy-star-ui], [data-agy-star-sidebar]')) return false;
+    const r = el.getBoundingClientRect();
+    if (r.width < minSize || r.height < minSize || r.width > maxW || r.height > maxH) return false;
+    const cs = getComputedStyle(el);
+    return cs.display !== 'none' && cs.visibility !== 'hidden' && parseFloat(cs.opacity || '1') > 0.05;
+  }
+
+  function isVisibleEnabledBtn(el) {
+    if (!el || el.disabled) return false;
+    if (el.getAttribute('aria-disabled') === 'true') return false;
+    return isVisibleEl(el, 14, 180, 80);
+  }
+
+  function parseAlpha(bg) {
+    if (!bg || bg === 'transparent' || bg === 'rgba(0, 0, 0, 0)') return 0;
+    const m = bg.match(/rgba?\(\s*[\d.]+\s*,\s*[\d.]+\s*,\s*[\d.]+(?:\s*,\s*([\d.]+))?\s*\)/);
+    return m ? (m[1] === undefined ? 1 : parseFloat(m[1])) : 0;
+  }
+
+  function getReactFiber(el) {
+    if (!el || typeof el !== 'object') return null;
+    for (const k of Object.keys(el)) {
+      if (k.startsWith('__reactFiber$') || k.startsWith('__reactInternalInstance$')) return el[k];
+    }
+    return null;
+  }
+
+  function parseOfficialRunStateValue(val) {
+    if (typeof val === 'string') {
+      const u = val.toUpperCase();
+      if (u === 'RUN_STATE_RUNNING' || u === 'RUN_STATE_CANCELLING' || u === 'CASCADE_RUN_STATUS_RUNNING' || u === 'RUNNING' || u === 'STREAMING' || u === 'IN_PROGRESS') {
+        return true;
+      }
+      if (u === 'RUN_STATE_IDLE' || u === 'CASCADE_RUN_STATUS_IDLE' || u === 'IDLE' || u === 'COMPLETED' || u === 'DONE') {
+        return false;
+      }
+    }
+    return null;
+  }
+
+  function readOfficialRunStateFromFiber() {
+    try {
+      const anchors = [
+        document.querySelector('.surface-composer'),
+        document.querySelector('.agy-sheet'),
+        document.querySelector('main')
+      ].filter(Boolean);
+      const visitedFibers = new Set();
+      const visitedObjs = new Set();
+
+      const inspectObj = (obj, depth) => {
+        if (!obj || typeof obj !== 'object' || depth > 2 || visitedObjs.has(obj)) return null;
+        visitedObjs.add(obj);
+        for (const k of ['runState', 'cascadeStatus', 'runStatus', 'executionStatus', 'turnStatus']) {
+          if (k in obj) {
+            const parsed = parseOfficialRunStateValue(obj[k]);
+            if (parsed !== null) return { known: true, active: parsed, reason: 'fiber:' + k + '=' + obj[k] };
+          }
+        }
+        for (const k of ['isRunning', 'isStreaming', 'isGenerating', 'isCascadeRunning', 'isExecuting']) {
+          if (typeof obj[k] === 'boolean') {
+            return { known: true, active: obj[k], reason: 'fiber:' + k + '=' + obj[k] };
+          }
+        }
+        for (const k of ['state', 'conversation', 'activeConversation', 'cascade', 'currentCascade', 'value', 'data']) {
+          if (k in obj && obj[k] && typeof obj[k] === 'object') {
+            const sub = inspectObj(obj[k], depth + 1);
+            if (sub) return sub;
+          }
+        }
+        return null;
+      };
+
+      for (const anchor of anchors) {
+        let cur = getReactFiber(anchor);
+        for (let step = 0; cur && step < 180; step += 1, cur = cur.return) {
+          if (visitedFibers.has(cur)) break;
+          visitedFibers.add(cur);
+          if (cur.memoizedProps) {
+            const r = inspectObj(cur.memoizedProps, 0);
+            if (r) return r;
+          }
+          let st = cur.memoizedState;
+          for (let hs = 0; st && hs < 20; hs += 1, st = st.next) {
+            if (st.memoizedState && typeof st.memoizedState === 'object') {
+              const r = inspectObj(st.memoizedState, 0);
+              if (r) return r;
+            }
+          }
+        }
+      }
+    } catch (_) {}
+    return { known: false, active: false, reason: 'fiber-miss' };
+  }
+
+  function detectAIState() {
+    const official = readOfficialRunStateFromFiber();
+    if (official.known) {
+      return { active: official.active, official: true, reason: official.reason };
+    }
+
+    const now = Date.now();
+    const curLen = getChatContentLength();
+    if (lastChatTextLen >= 0 && curLen !== lastChatTextLen && curLen > 0) {
+      lastChatChangeAt = now;
+    }
+    lastChatTextLen = curLen;
+
+    const explicit = document.querySelectorAll(
+      'button[aria-label*="Stop" i], button[aria-label*="Cancel" i], button[aria-label*="停止"], button[aria-label*="取消"], button[aria-label*="中断"], button[title*="Stop" i], button[title*="Cancel" i], button[title*="停止"], [data-testid*="stop"], [data-testid*="cancel-stream"], [data-tooltip-id*="stop" i], [data-tooltip-id*="cancel" i]'
+    );
+    for (const btn of explicit) {
+      if (!isVisibleEnabledBtn(btn)) continue;
+      const meta = ((btn.getAttribute('aria-label') || '') + ' ' + (btn.getAttribute('title') || '') + ' ' + (btn.getAttribute('data-testid') || '')).toLowerCase();
+      if (/debug|调试|record|录制|voice|语音|dictat/.test(meta)) continue;
+      return { active: true, official: false, reason: 'explicit-btn:' + meta.slice(0, 40) };
+    }
+
+    const composers = document.querySelectorAll('.surface-composer, form');
+    for (const comp of composers) {
+      const inp = comp.querySelector('textarea, [contenteditable="true"]');
+      const inputEmpty = inp ? ((inp.value ?? inp.textContent ?? '').trim().length === 0) : false;
+      const compRect = comp.getBoundingClientRect();
+      for (const btn of comp.querySelectorAll('button, [role="button"]')) {
+        if (!isVisibleEnabledBtn(btn)) continue;
+        const label = ((btn.getAttribute('aria-label') || '') + ' ' + (btn.getAttribute('title') || '') + ' ' + (btn.textContent || '')).trim();
+        if (/send|发送|submit|提交|attach|上传|add|新增|mic|语音|model|模型|mode|模式|plus|添加|voice|image|图片|mention|引用/i.test(label)) continue;
+        if (/^(stop|cancel|abort|停止|取消|中断)$/i.test(label)) {
+          return { active: true, official: false, reason: 'composer-label:' + label };
+        }
+        const br = btn.getBoundingClientRect();
+        if (br.width >= 20 && br.width <= 48 && br.height >= 20 && br.height <= 48) {
+          for (const sq of btn.querySelectorAll('div, span')) {
+            const sr = sq.getBoundingClientRect();
+            if (sr.width >= 5 && sr.width <= 16 && sr.height >= 5 && sr.height <= 16 && Math.abs(sr.width - sr.height) <= 2.5) {
+              const scs = getComputedStyle(sq);
+              const rad = parseFloat(scs.borderTopLeftRadius || '0');
+              if (rad <= 5 && parseAlpha(scs.backgroundColor) >= 0.45) {
+                return { active: true, official: false, reason: 'composer-div-square' };
+              }
+            }
+          }
+          const rect = btn.querySelector('svg rect');
+          if (rect) {
+            const rr = rect.getBoundingClientRect();
+            if (rr.width >= 5 && rr.height >= 5 && Math.abs(rr.width - rr.height) <= 2.5) {
+              return { active: true, official: false, reason: 'composer-svg-rect' };
+            }
+          }
+          if (inputEmpty && compRect.width > 120 && br.right >= compRect.right - 28 && br.bottom >= compRect.bottom - 28) {
+            const bcs = getComputedStyle(btn);
+            if (parseAlpha(bcs.backgroundColor) >= 0.6) {
+              return { active: true, official: false, reason: 'composer-empty-active-primary' };
+            }
+          }
+        }
+      }
+    }
+
+    const chatRoots = document.querySelectorAll('.agy-sheet, main, [aria-label="Agent response"], [aria-label="智能体回复"]');
+    const LIVE_RE = /^(Thinking|Working|Generating|Running|Analyzing|Searching|Reading|Writing|Editing|Checking|Exploring|Invoking|Starting|Loading|思考中|工作中|正在思考|正在生成|正在运行|正在分析|正在读取|正在编辑|正在检查|正在探索|正在调用|正在搜索|正在加载)(\.{0,3}|…)?$/i;
+    for (const scope of chatRoots) {
+      if (scope.closest('[data-agy-star-sidebar], [role="dialog"]')) continue;
+      for (const sp of scope.querySelectorAll('.animate-spin, [class*="animate-spin"]')) {
+        if (isVisibleEl(sp, 8, 44, 44)) {
+          return { active: true, official: false, reason: 'chat-spinner' };
+        }
+      }
+      for (const el of scope.querySelectorAll('span, div, p')) {
+        if (el.children.length > 0) continue;
+        const txt = (el.textContent || '').trim();
+        if (txt.length < 2 || txt.length > 26) continue;
+        if (LIVE_RE.test(txt) && isVisibleEl(el, 10, 260, 48)) {
+          return { active: true, official: false, reason: 'live-status:' + txt };
+        }
+      }
+    }
+
+    if (wasGenerating && lastChatChangeAt > 0 && (now - lastChatChangeAt) < 3000) {
+      return { active: true, official: false, reason: 'chat-text-growing' };
+    }
+    return { active: false, official: false, reason: 'idle' };
   }
 
   function pollAIState() {
     if (destroyed || !prefs.visible) return;
-    const stopBtn = document.querySelector(
-      'button[aria-label*="Stop" i], button[aria-label*="停止"], [data-testid*="stop-button"], [data-testid*="cancel-button"]'
-    );
-    const generating = Boolean(stopBtn && stopBtn.offsetParent !== null);
-    if (wasGenerating && !generating) {
-      setMood('proud', prefs.pack === 'bust' ? 1800 : 3200);
+    const st = detectAIState();
+    window.__agyStarPetLastAI = st;
+    const generating = st.active;
+
+    if (generating) {
+      idleConfirmStreak = 0;
+      if (!wasGenerating) {
+        wasGenerating = true;
+        clearTimeout(codingPhaseTimer);
+        clearTimeout(workCycleTimer);
+        if (prefs.pack === 'coding') {
+          scheduleWorkCycle('busy');
+        }
+      }
+      return;
+    }
+
+    const needStreak = st.official ? 1 : 5;
+    if (wasGenerating) {
+      idleConfirmStreak += 1;
+      if (idleConfirmStreak < needStreak) return;
+      idleConfirmStreak = 0;
+      wasGenerating = false;
+      clearTimeout(codingPhaseTimer);
+      clearTimeout(workCycleTimer);
+      if (prefs.pack === 'coding') {
+        setCodingPhase('happy', true);
+        codingPhaseTimer = setTimeout(() => {
+          if (!destroyed && !wasGenerating && codingPhase === 'happy') setCodingPhase('idle', true);
+        }, 1820);
+      } else {
+        setMood('proud', 1800);
+      }
       triggerAnim('hop');
       playSfx('done');
-      showBubble(pickRandomLine(DONE_LINES), 3000);
-    } else if (generating && prefs.pack === 'coding' && ASSETS.coding_busy && mood === 'idle') {
-      mood = 'busy';
-      renderFrame();
-    } else if (!generating && mood === 'busy') {
-      mood = 'idle';
-      renderFrame();
+      showBubble(pickRandomLine(DONE_LINES), 5500);
+    } else if (prefs.pack === 'coding' && (codingPhase === 'busy' || codingPhase === 'start' || codingPhase === 'think')) {
+      clearTimeout(codingPhaseTimer);
+      clearTimeout(workCycleTimer);
+      setCodingPhase('idle', true);
     }
-    wasGenerating = generating;
   }
 
   function buildDOM() {
@@ -1038,6 +1322,8 @@
   function destroy() {
     destroyed = true;
     clearTimeout(moodTimer);
+    clearTimeout(codingPhaseTimer);
+    clearTimeout(workCycleTimer);
     clearTimeout(blinkTimer);
     clearTimeout(blinkSubTimer);
     clearTimeout(bubbleTimer);
@@ -1059,7 +1345,7 @@
     ensureStyle();
     buildDOM();
     scheduleBlink();
-    aiPollTimer = setInterval(pollAIState, 900);
+    aiPollTimer = setInterval(pollAIState, 650);
     document.addEventListener('click', onDocClick);
     window.addEventListener('keydown', onKeydown);
     window.addEventListener('resize', onResize);

@@ -24,8 +24,12 @@ All four wallpapers are lossless/high-quality WebP renders derived from AI-assis
 | `bust_idle.webp` | `bust` | Cool-porcelain `:3` cat-girl idle pose | Community fan-art lineage (`@zipzip` / `@Xx勿忘xX`), non-commercial |
 | `bust_blink.webp` | `bust` | Natural eye-blink frame | Same as above |
 | `bust_sad.webp` | `bust` | Multi-poke pout expression | Same as above |
-| `coding_idle.webp` | `coding` | Animated WebP — chibi typing code | Community fan-art lineage (`DesktopGeminiGirl` / `hunmer/aboutme-pets`), non-commercial |
-| `coding_happy.webp` | `coding` | Animated WebP — happy celebration | Same as above |
+| `coding_idle.webp` | `coding` | Animated WebP — 72-frame Live2D calm standing idle (no laptop) | Community fan-art lineage (`LYW199911/DesktopGeminiGirl`), non-commercial, attribution required |
+| `coding_poke.webp` | `coding` | Animated WebP — 43-frame 12fps happy jump with heart when poked | Same as above |
+| `coding_start.webp` | `coding` | Animated WebP — smooth transition pulling out & opening laptop | Same as above |
+| `coding_busy.webp` | `coding` | Animated WebP — 30-frame smooth typing & chin-thinking loop (AI running) | Same as above |
+| `coding_think.webp` | `coding` | Animated WebP — 34-frame thoughtful chin-rest & sparkles (long-task 75s+ easter egg) | Same as above |
+| `coding_happy.webp` | `coding` | Animated WebP — 12-frame happy laugh & stowing laptop back to idle | Same as above |
 
 ---
 
