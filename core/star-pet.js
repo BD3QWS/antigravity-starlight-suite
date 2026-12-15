@@ -8,9 +8,9 @@
   const t = (zh, en) => withZh === false ? en : zh;
   const SIZE_MIN = 72;
   const SIZE_MAX = 225;
-  const STATE_KEY = '__agyStarPetRuntimeV5_3';
+  const STATE_KEY = '__agyStarPetRuntimeV5_4';
   const PREF_KEY = 'agyStarPetPrefsV3';
-  for (const oldKey of ['__agyStarPetRuntimeV1', '__agyStarPetRuntimeV2', '__agyStarPetRuntimeV3', '__agyStarPetRuntimeV4', '__agyStarPetRuntimeV5', '__agyStarPetRuntimeV5_1', '__agyStarPetRuntimeV5_2', STATE_KEY]) {
+  for (const oldKey of ['__agyStarPetRuntimeV1', '__agyStarPetRuntimeV2', '__agyStarPetRuntimeV3', '__agyStarPetRuntimeV4', '__agyStarPetRuntimeV5', '__agyStarPetRuntimeV5_1', '__agyStarPetRuntimeV5_2', '__agyStarPetRuntimeV5_3', STATE_KEY]) {
     try { window[oldKey]?.destroy?.(); } catch (_) {}
   }
 
@@ -540,10 +540,14 @@
         img.classList.toggle('active', k === target);
       }
     } else if (codingImg) {
-      const targetMood = mood === 'proud' ? 'happy' : 'idle';
+      const targetMood = mood === 'proud'
+        ? 'happy'
+        : (mood === 'busy' && ASSETS.coding_busy) ? 'busy' : 'idle';
       if (codingImg.getAttribute('data-mood') !== targetMood) {
         codingImg.setAttribute('data-mood', targetMood);
-        codingImg.src = targetMood === 'happy' ? ASSETS.coding_happy : ASSETS.coding_idle;
+        codingImg.src = targetMood === 'happy'
+          ? ASSETS.coding_happy
+          : targetMood === 'busy' ? ASSETS.coding_busy : ASSETS.coding_idle;
       }
     }
   }
@@ -554,7 +558,7 @@
     renderFrame();
     if (holdMs > 0) {
       moodTimer = setTimeout(() => {
-        mood = 'idle';
+        mood = (wasGenerating && prefs.pack === 'coding' && ASSETS.coding_busy) ? 'busy' : 'idle';
         renderFrame();
       }, holdMs);
     }
@@ -617,6 +621,12 @@
         bustImgs[key] = img;
       }
     } else {
+      for (const k of ['coding_idle', 'coding_busy', 'coding_happy']) {
+        if (ASSETS[k]) {
+          const pre = new Image();
+          pre.src = ASSETS[k];
+        }
+      }
       codingImg = document.createElement('img');
       codingImg.alt = t("敲代码星语猫娘", "Coding Starlight cat");
       codingImg.draggable = false;
@@ -631,7 +641,7 @@
   function getPetMetrics() {
     const w = prefs.size;
     const measuredH = spriteBox?.offsetHeight || hostEl?.offsetHeight || 0;
-    const fallbackRatio = prefs.pack === 'bust' ? (267 / 320) : (280 / 216);
+    const fallbackRatio = prefs.pack === 'bust' ? (267 / 320) : (377 / 320);
     const h = measuredH > 20 ? measuredH : Math.round(w * fallbackRatio);
     return { w, h };
   }
@@ -716,10 +726,16 @@
     );
     const generating = Boolean(stopBtn && stopBtn.offsetParent !== null);
     if (wasGenerating && !generating) {
-      setMood('proud', prefs.pack === 'bust' ? 1800 : 3000);
+      setMood('proud', prefs.pack === 'bust' ? 1800 : 3200);
       triggerAnim('hop');
       playSfx('done');
       showBubble(pickRandomLine(DONE_LINES), 3000);
+    } else if (generating && prefs.pack === 'coding' && ASSETS.coding_busy && mood === 'idle') {
+      mood = 'busy';
+      renderFrame();
+    } else if (!generating && mood === 'busy') {
+      mood = 'idle';
+      renderFrame();
     }
     wasGenerating = generating;
   }

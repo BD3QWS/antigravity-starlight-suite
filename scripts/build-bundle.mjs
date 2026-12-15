@@ -147,7 +147,7 @@ function buildSkinLayer(opts) {
 }
 
 function buildPetLayer(opts) {
-  const spriteNames = ['bust_idle', 'bust_blink', 'bust_sad', 'coding_idle', 'coding_happy'];
+  const spriteNames = ['bust_idle', 'bust_blink', 'bust_sad', 'coding_idle', 'coding_busy', 'coding_happy'];
   const assets = {};
   for (const name of spriteNames) {
     assets[name] = toDataUri(`assets/pet/${name}.webp`, 'image/webp');
@@ -185,7 +185,7 @@ function main() {
   const opts = parseArgs(process.argv.slice(2));
   const banner = [
     '/*',
-    ' * antigravity-starlight-suite v0.2.2 — Non-invasive runtime overlay bundle',
+    ' * antigravity-starlight-suite v0.2.3 — Non-invasive runtime overlay bundle',
     ' * Built with zero third-party dependencies. Never modifies official app files.',
     ' */'
   ].join('\n');
