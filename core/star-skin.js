@@ -2317,17 +2317,28 @@
     if (!root) return;
     let targetText;
     let tooltipText;
+    let activeTierKey = 'high';
+    let activeTierLabel = '';
     if (previewTierIdx >= 0) {
       const tier = QUOTA_SLOGANS[previewTierIdx];
       targetText = tier.text;
+      activeTierKey = tier.key;
+      activeTierLabel = tier.label;
       tooltipText = t(`观象预览（${tier.label}）· 点击恢复随额自动或切拍照标语`, `Preview (${tier.label}) · click to switch slogan`);
     } else if (prefs.sloganMode === 'photo') {
+      const overloaded = detectServiceOverload();
+      const q = readLiveModelQuota();
+      const liveTier = pickQuotaSlogan(q, overloaded);
+      activeTierKey = liveTier.key;
+      activeTierLabel = liveTier.label;
       targetText = SLOGAN_PHOTO;
       tooltipText = t('拍照大片模式 · 点击切回随额自动标语', 'Photo slogan · click to return to quota mode');
     } else {
       const overloaded = detectServiceOverload();
       const q = readLiveModelQuota();
       const tier = pickQuotaSlogan(q, overloaded);
+      activeTierKey = tier.key;
+      activeTierLabel = tier.label;
       targetText = tier.text;
       if (overloaded) {
         tooltipText = t('检测到服务端过载/维护提示（您的额度未损）· 点击切拍照标语', 'Service overloaded/maintenance detected · click for photo slogan');
@@ -2338,6 +2349,17 @@
       } else {
         tooltipText = t('随额自动模式 · 点击切拍照标语', 'Quota mode · click for photo slogan');
       }
+    }
+
+    const prevKey = window.__agyStarQuotaState?.key;
+    window.__agyStarQuotaState = {
+      key: activeTierKey,
+      label: activeTierLabel,
+      preview: previewTierIdx >= 0,
+      ts: Date.now()
+    };
+    if (prevKey !== activeTierKey) {
+      window.dispatchEvent(new CustomEvent('agy-star-quota-state', { detail: window.__agyStarQuotaState }));
     }
 
     for (const el of root.querySelectorAll('[data-agy-slogan-host="1"], h1, h2, h3, p, div, span')) {

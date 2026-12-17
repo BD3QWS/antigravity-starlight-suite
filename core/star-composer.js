@@ -4,7 +4,7 @@
   if (typeof window === 'undefined' || typeof document === 'undefined') return;
   if (location.protocol === 'plugin:') return;
 
-  const STATE_KEY = '__agyStarComposerRuntimeV10';
+  const STATE_KEY = '__agyStarComposerRuntimeV15';
   const PREF_KEY = 'agyStarComposerPrefsV1';
   const VALID_PRESETS = new Set(['orbit', 'mountain', 'off']);
   for (const oldKey of [
@@ -17,6 +17,11 @@
     '__agyStarComposerRuntimeV7',
     '__agyStarComposerRuntimeV8',
     '__agyStarComposerRuntimeV9',
+    '__agyStarComposerRuntimeV10',
+    '__agyStarComposerRuntimeV11',
+    '__agyStarComposerRuntimeV12',
+    '__agyStarComposerRuntimeV13',
+    '__agyStarComposerRuntimeV14',
     STATE_KEY
   ]) {
     try { window[oldKey]?.destroy?.(); } catch (_) {}
@@ -123,7 +128,9 @@
   let wasRunning = false;
   let stageW = 0;
   const stageH = 60;
-  const canvasH = 84;
+  const CANVAS_TOP = 86; // Extra sky headroom above stage for ascending send messengers
+  const canvasH = 154;
+  const RAIL_Y = 138;
   let visibleNow = false;
 
   // Shared dynamics & interactive energy
@@ -136,6 +143,41 @@
   let cometTrailAcc = 0;
   let sweepProgress = -1;
   let lastFocusFlightAt = 0;
+  let lastSendFxAt = 0;
+  let sendPulse = 0;
+
+  // 8-State Quota Live Weather ('radiant' | 'clear' | 'mist' | 'snow' | 'storm')
+  let weatherMode = 'clear';
+  let lastWeatherPollAt = 0;
+  let stormFlash = 0;
+  let nextStormFlashAt = 2.6;
+  let stormFlashX = 0.5;
+  const messengers = [];
+
+  function resolveWeatherMode(key) {
+    if (key === 'unlimited') return 'radiant';
+    if (key === 'low') return 'mist';
+    if (key === 'short0' || key === 'weekly0') return 'snow';
+    if (key === 'overload') return 'storm';
+    return 'clear';
+  }
+
+  function syncWeatherState(force = false) {
+    const now = performance.now();
+    if (!force && now - lastWeatherPollAt < 320) return;
+    lastWeatherPollAt = now;
+    const key = window.__agyStarQuotaState?.key || 'high';
+    const nextMode = resolveWeatherMode(key);
+    if (nextMode !== weatherMode || force) {
+      weatherMode = nextMode;
+      if (stageEl) {
+        stageEl.classList.toggle('weather-radiant', weatherMode === 'radiant');
+        stageEl.classList.toggle('weather-mist', weatherMode === 'mist');
+        stageEl.classList.toggle('weather-snow', weatherMode === 'snow');
+        stageEl.classList.toggle('weather-storm', weatherMode === 'storm');
+      }
+    }
+  }
 
   // Living accent state (Butterfly for orbit / Starlight Crane for mountain)
   const bf = {
@@ -157,16 +199,17 @@
 
   function initDust() {
     dust.length = 0;
-    for (let i = 0; i < 9; i += 1) {
+    for (let i = 0; i < 12; i += 1) {
       dust.push({
         x: 0.06 + Math.random() * 0.88,
-        y: 36 + Math.random() * 24,
+        y: (RAIL_Y - 34) + Math.random() * 28,
         vy: 5.0 + Math.random() * 6.8,
         r: 0.95 + Math.random() * 1.35,
         alpha: 0.24 + Math.random() * 0.44,
         phase: Math.random() * Math.PI * 2,
         gold: i % 3 === 0,
-        sparkle: i % 4 === 0
+        sparkle: i % 4 === 0,
+        extra: i >= 9 // Only active during radiant/unlimited or snow states
       });
     }
   }
@@ -186,7 +229,14 @@
         user-select: none !important;
       }
       #agy-star-composer-stage.visible { opacity: 1; }
+      #agy-star-composer-stage.occluded { opacity: 0 !important; }
       #agy-star-composer-stage.off { display: none !important; }
+      /* Layering invariant: in transparent Starlight skin, sink diorama to z-index:-1 inside #root
+         so it always floats ABOVE the wallpaper (z-index:0 outside #root) while staying strictly BELOW
+         every functional workspace UI (AI question cards, approvals, popovers, chat text). */
+      html.agy-star-on #agy-star-composer-stage {
+        z-index: -1 !important;
+      }
       #agy-star-composer-stage .agy-sc-scene {
         position: absolute !important;
         inset: 0 !important;
@@ -302,6 +352,22 @@
       #agy-star-composer-stage.running .agy-sc-rail,
       #agy-star-composer-stage.typing .agy-sc-rail {
         filter: brightness(1.32) drop-shadow(0 0 6px rgba(220, 188, 255, 0.62)) !important;
+      }
+      /* Coordinated whole-bar send-pulse luminescence across left, mid & right anchors */
+      #agy-star-composer-stage.sending .agy-sc-rail {
+        filter: brightness(1.52) drop-shadow(0 0 10px rgba(252, 230, 178, 0.85)) !important;
+      }
+      #agy-star-composer-stage.sending .agy-sc-left,
+      #agy-star-composer-stage.sending .agy-sc-mt-left {
+        filter: brightness(1.22) drop-shadow(0 0 13px rgba(222, 194, 255, 0.68)) !important;
+      }
+      #agy-star-composer-stage.sending .agy-sc-right,
+      #agy-star-composer-stage.sending .agy-sc-mt-right {
+        filter: brightness(1.24) drop-shadow(0 0 16px rgba(252, 232, 180, 0.78)) !important;
+      }
+      #agy-star-composer-stage.sending .agy-sc-mid,
+      #agy-star-composer-stage.sending .agy-sc-mt-mid {
+        filter: brightness(1.24) drop-shadow(0 0 11px rgba(252, 230, 174, 0.74)) !important;
       }
 
       /* ===== Preset 1: Orbit Diorama ===== */
@@ -448,13 +514,30 @@
         transform-origin: 23px 17.8px;
       }
 
-      /* Micro-Particle, Full-Width Typing Ripple & Comet Trail Canvas */
+      /* Live Quota Weather Mood Modifiers */
+      #agy-star-composer-stage.weather-radiant .agy-sc-rail {
+        filter: brightness(1.18) drop-shadow(0 0 8px rgba(252, 232, 176, 0.56)) !important;
+      }
+      #agy-star-composer-stage.weather-mist .agy-sc-scene {
+        filter: saturate(0.88) brightness(0.95);
+        transition: filter 0.8s ease !important;
+      }
+      #agy-star-composer-stage.weather-snow .agy-sc-scene {
+        filter: saturate(0.72) brightness(0.92) hue-rotate(8deg);
+        transition: filter 0.8s ease !important;
+      }
+      #agy-star-composer-stage.weather-storm .agy-sc-scene {
+        filter: saturate(0.84) brightness(0.88);
+        transition: filter 0.8s ease !important;
+      }
+
+      /* Micro-Particle, Send Messenger, Weather & Comet Trail Canvas */
       #agy-star-composer-stage canvas.agy-sc-canvas {
         position: absolute !important;
         left: 0 !important;
-        top: -16px !important;
+        top: -86px !important;
         width: 100% !important;
-        height: 84px !important;
+        height: 154px !important;
         pointer-events: none !important;
       }
     `;
@@ -1041,9 +1124,11 @@
     return best;
   }
 
-  function hasCardSurface(el) {
+  function hasRoundedCardSurface(el) {
     try {
       const cs = getComputedStyle(el);
+      const rad = parseFloat(cs.borderTopLeftRadius || '0');
+      if (rad < 6) return false;
       const bg = cs.backgroundColor || '';
       const m = bg.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?\)/);
       const bgAlpha = m ? (m[4] === undefined ? 1 : parseFloat(m[4])) : 0;
@@ -1055,41 +1140,112 @@
     return false;
   }
 
+  function isInsideMainChatScroll(el, comp) {
+    let cur = el;
+    for (let i = 0; i < 10 && cur && cur !== document.body; i += 1) {
+      if (cur === comp || cur.contains(comp)) return false;
+      if (cur.matches && cur.matches('[role="log"], [aria-label="Agent response"], [aria-label="智能体回复"]')) {
+        return true;
+      }
+      try {
+        const cs = getComputedStyle(cur);
+        if ((cs.overflowY === 'auto' || cs.overflowY === 'scroll') && cur.scrollHeight > cur.clientHeight + 24) {
+          const r = cur.getBoundingClientRect();
+          if (r.height > Math.max(280, window.innerHeight * 0.45) && !hasRoundedCardSurface(cur)) {
+            return true;
+          }
+        }
+      } catch (_) {}
+      cur = cur.parentElement;
+    }
+    return false;
+  }
+
+  let lastAnchorProbeAt = 0;
+  let cachedDockLift = 0;
+
   function resolveComposerAnchorTop(comp, baseRect) {
+    const now = performance.now();
+    if (now - lastAnchorProbeAt < 120) {
+      return baseRect.top - cachedDockLift;
+    }
+    lastAnchorProbeAt = now;
+
+    const maxCardH = Math.min(560, Math.round(window.innerHeight * 0.68));
     let anchorTop = baseRect.top;
+
+    // Pass 1: Sibling/ancestor dock cards stacked above the composer (Queued messages, ask_question, approval cards)
     let node = comp;
     for (let depth = 0; depth < 4 && node && node.parentElement; depth += 1) {
       const parent = node.parentElement;
       if (parent === document.body || parent === document.documentElement) break;
       const pr = parent.getBoundingClientRect();
-      if (pr.width > baseRect.width + 80) break;
+      if (pr.width > baseRect.width + 96) break;
 
-      let prev = node.previousElementSibling;
-      let guard = 0;
-      while (prev && guard < 6) {
-        guard += 1;
-        if (prev.id !== 'agy-star-composer-stage' && !prev.hasAttribute('data-agy-showcase-suggest')) {
-          const cs = getComputedStyle(prev);
-          if (cs.display !== 'none' && cs.visibility !== 'hidden' && parseFloat(cs.opacity || '1') >= 0.1) {
-            const sr = prev.getBoundingClientRect();
-            const alignedW = sr.width >= baseRect.width * 0.65 && sr.width <= baseRect.width + 36;
-            const alignedX = Math.abs(sr.left - baseRect.left) <= 32;
-            const touchingTop = sr.bottom <= anchorTop + 14 && sr.bottom >= anchorTop - 28;
-            const cardHeight = sr.height >= 24 && sr.height <= 260;
-            const notScrollFeed = !((cs.overflowY === 'auto' || cs.overflowY === 'scroll') && prev.scrollHeight > 320);
-            if (alignedW && alignedX && touchingTop && cardHeight && notScrollFeed) {
-              // Confirm it's an attached card (e.g. Queued messages bar, attachments, approval strip)
-              const isCard = hasCardSurface(prev) || (prev.firstElementChild && hasCardSurface(prev.firstElementChild));
-              if (isCard) {
-                anchorTop = Math.min(anchorTop, sr.top);
-              }
+      for (const sib of parent.children) {
+        if (sib === node || sib.id === 'agy-star-composer-stage' || sib.hasAttribute('data-agy-showcase-suggest')) continue;
+        if (sib.contains(comp)) continue;
+        try {
+          const cs = getComputedStyle(sib);
+          if (cs.display === 'none' || cs.visibility === 'hidden' || parseFloat(cs.opacity || '1') < 0.1) continue;
+          const sr = sib.getBoundingClientRect();
+          const alignedW = sr.width >= baseRect.width * 0.65 && sr.width <= baseRect.width + 44;
+          const alignedX = Math.abs(sr.left - baseRect.left) <= 36;
+          const touchingTop = sr.bottom <= anchorTop + 20 && sr.bottom >= anchorTop - 32;
+          const cardHeight = sr.height >= 24 && sr.height <= maxCardH;
+          if (alignedW && alignedX && touchingTop && cardHeight && !isInsideMainChatScroll(sib, comp)) {
+            const isCard = hasRoundedCardSurface(sib) || (sib.firstElementChild && hasRoundedCardSurface(sib.firstElementChild));
+            if (isCard) {
+              anchorTop = Math.min(anchorTop, sr.top);
             }
           }
-        }
-        prev = prev.previousElementSibling;
+        } catch (_) {}
       }
       node = parent;
     }
+
+    // Pass 2: Piercing hit-test via elementsFromPoint (catches cross-DOM / portal / tall ask_question cards!)
+    if (typeof document.elementsFromPoint === 'function') {
+      for (let pass = 0; pass < 2; pass += 1) {
+        const probeY = anchorTop - 16;
+        if (probeY < 36) break;
+        let lifted = false;
+        const xs = [
+          Math.round(baseRect.left + Math.min(72, baseRect.width * 0.16)),
+          Math.round(baseRect.left + baseRect.width * 0.5),
+          Math.round(baseRect.right - Math.min(72, baseRect.width * 0.16))
+        ];
+        for (const px of xs) {
+          if (px < 0 || px > window.innerWidth) continue;
+          const hits = document.elementsFromPoint(px, probeY);
+          for (const hit of hits) {
+            if (!hit || hit.closest?.('[data-agy-star-ui], [data-agy-showcase-suggest]') || comp.contains(hit)) continue;
+            let cand = hit;
+            for (let up = 0; up < 7 && cand && cand !== document.body; up += 1) {
+              if (cand === comp || cand.contains(comp)) break;
+              if (hasRoundedCardSurface(cand) && !isInsideMainChatScroll(cand, comp)) {
+                const cr = cand.getBoundingClientRect();
+                const alignedW = cr.width >= baseRect.width * 0.65 && cr.width <= baseRect.width + 48;
+                const alignedX = Math.abs(cr.left - baseRect.left) <= 38;
+                const touchingTop = cr.bottom <= anchorTop + 26 && cr.bottom >= anchorTop - 36;
+                const cardHeight = cr.height >= 24 && cr.height <= maxCardH;
+                if (alignedW && alignedX && touchingTop && cardHeight && cr.top < anchorTop - 10) {
+                  anchorTop = cr.top;
+                  lifted = true;
+                  break;
+                }
+              }
+              cand = cand.parentElement;
+            }
+            if (lifted) break;
+          }
+          if (lifted) break;
+        }
+        if (!lifted) break;
+      }
+    }
+
+    cachedDockLift = Math.max(0, baseRect.top - anchorTop);
     return anchorTop;
   }
 
@@ -1114,7 +1270,8 @@
     const anchorTop = resolveComposerAnchorTop(comp, r);
     const w = Math.round(r.width);
     const left = Math.round(r.left);
-    const top = Math.round(anchorTop - 52);
+    const top = Math.round(anchorTop - 53);
+    stageEl.classList.toggle('occluded', top < 24);
     stageEl.style.left = `${left}px`;
     stageEl.style.top = `${top}px`;
     stageEl.style.width = `${w}px`;
@@ -1178,7 +1335,7 @@
       const sx = Math.max(18, Math.min(stageW - 18, stageW * pickWeightedXRatio()));
       trails.push({
         x: sx,
-        y: 67,
+        y: RAIL_Y - 1,
         vx: (Math.random() - 0.5) * (isMountain ? 21 : 24),
         vy: isMountain ? -(17 + Math.random() * 23) : -(18 + Math.random() * 26),
         r: isMountain ? (1.10 + Math.random() * 1.35) : (1.15 + Math.random() * 1.45),
@@ -1236,7 +1393,7 @@
       if (Math.random() < 0.70) {
         trails.push({
           x: bf.x + (Math.random() - 0.5) * 7,
-          y: bf.y + 15 + (Math.random() - 0.5) * 6,
+          y: bf.y + (CANVAS_TOP - 1) + (Math.random() - 0.5) * 6,
           vx: (Math.random() - 0.5) * 12,
           vy: 4 + Math.random() * 9,
           r: 0.95 + Math.random() * 1.35,
@@ -1303,7 +1460,7 @@
       if (Math.random() < 0.62) {
         trails.push({
           x: bf.x - bf.facing * 10 + (Math.random() - 0.5) * 5,
-          y: bf.y + 15 + (Math.random() - 0.5) * 4,
+          y: bf.y + (CANVAS_TOP - 1) + (Math.random() - 0.5) * 4,
           vx: -bf.facing * (4 + Math.random() * 8),
           vy: 2 + Math.random() * 6,
           r: 0.85 + Math.random() * 1.15,
@@ -1365,36 +1522,228 @@
     c.restore();
   }
 
+  function spawnSendMessenger() {
+    if (!visibleNow || prefs.preset === 'off' || stageW < 200) return;
+    const now = Date.now();
+    if (now - lastSendFxAt < 340) return;
+    lastSendFxAt = now;
+    typingEnergy = Math.min(1, typingEnergy + 0.65);
+    crestPulse = Math.min(1, crestPulse + 0.90);
+    sendPulse = 1.0;
+
+    // Perched butterfly / crane gives a gentle acknowledging wing-flutter in unison with the bar
+    if (bf.mode === 'perch' && bf.idleFlapT < 0) {
+      bf.idleFlapT = 0;
+    }
+
+    // Subtle synchronized sparks along left & right anchors so the whole diorama responds together
+    const isMountain = prefs.preset === 'mountain';
+    const anchorXs = [
+      Math.max(24, stageW * 0.10),
+      Math.max(36, stageW * 0.24),
+      Math.min(stageW - 36, stageW * 0.76),
+      Math.min(stageW - 24, stageW * 0.90)
+    ];
+    for (let i = 0; i < anchorXs.length; i += 1) {
+      trails.push({
+        x: anchorXs[i] + (Math.random() - 0.5) * 14,
+        y: RAIL_Y - 2,
+        vx: (i < 2 ? 1 : -1) * (8 + Math.random() * 10),
+        vy: -(12 + Math.random() * 14),
+        r: 1.0 + Math.random() * 1.1,
+        life: 0,
+        maxLife: 0.75 + Math.random() * 0.35,
+        gold: i === 0 || i === 3,
+        star: !isMountain && (i === 1 || i === 2)
+      });
+    }
+
+    messengers.push({
+      kind: isMountain ? 'swallow' : 'arrow',
+      t: 0,
+      dur: isMountain ? 1.02 : 0.92,
+      cx: stageW * 0.5,
+      sway: (Math.random() < 0.5 ? 1 : -1) * (isMountain ? 10 : 7),
+      trailAcc: 0,
+      bursted: false
+    });
+    if (messengers.length > 4) messengers.shift();
+  }
+
+  function drawStarArrowMessenger(c, x, y, angle, alpha) {
+    c.save();
+    c.translate(x, y);
+    c.rotate(angle);
+    c.scale(0.82, 0.82);
+    // Soft golden-violet aura
+    const aura = c.createRadialGradient(0, 0, 1, 0, 0, 13);
+    aura.addColorStop(0, `rgba(255, 248, 224, ${(alpha * 0.76).toFixed(3)})`);
+    aura.addColorStop(0.5, `rgba(208, 178, 255, ${(alpha * 0.34).toFixed(3)})`);
+    aura.addColorStop(1, 'rgba(180, 148, 255, 0)');
+    c.fillStyle = aura;
+    c.beginPath();
+    c.arc(0, 0, 13, 0, Math.PI * 2);
+    c.fill();
+    // Slender faceted starlight dart pointing upward along local -Y
+    c.fillStyle = isDark ? `rgba(255, 250, 234, ${alpha.toFixed(3)})` : `rgba(218, 162, 64, ${alpha.toFixed(3)})`;
+    c.beginPath();
+    c.moveTo(0, -10.5);
+    c.lineTo(4.0, 2.4);
+    c.lineTo(0, 0.2);
+    c.lineTo(-4.0, 2.4);
+    c.closePath();
+    c.fill();
+    // Side translucent violet wings
+    c.fillStyle = isDark ? `rgba(218, 188, 255, ${(alpha * 0.84).toFixed(3)})` : `rgba(146, 108, 232, ${(alpha * 0.80).toFixed(3)})`;
+    c.beginPath();
+    c.moveTo(0, -4.5);
+    c.lineTo(7.0, 5.0);
+    c.lineTo(0, 2.5);
+    c.lineTo(-7.0, 5.0);
+    c.closePath();
+    c.fill();
+    c.restore();
+  }
+
+  function drawInkSwallowMessenger(c, x, y, angle, flap, alpha) {
+    c.save();
+    c.translate(x, y);
+    c.rotate(angle);
+    c.scale(0.82, 0.82);
+    const aura = c.createRadialGradient(0, 0, 1, 0, 0, 14);
+    aura.addColorStop(0, `rgba(255, 246, 220, ${(alpha * 0.68).toFixed(3)})`);
+    aura.addColorStop(0.55, `rgba(208, 192, 255, ${(alpha * 0.30).toFixed(3)})`);
+    aura.addColorStop(1, 'rgba(176, 156, 240, 0)');
+    c.fillStyle = aura;
+    c.beginPath();
+    c.arc(0, 0, 14, 0, Math.PI * 2);
+    c.fill();
+
+    const wingTipY = 2.5 + Math.sin(flap) * 4.2;
+    // Left & right graceful paper-crane / Eastern swallow wings
+    c.fillStyle = isDark ? `rgba(250, 244, 255, ${(alpha * 0.92).toFixed(3)})` : `rgba(98, 76, 168, ${(alpha * 0.86).toFixed(3)})`;
+    c.strokeStyle = isDark ? `rgba(250, 226, 168, ${(alpha * 0.82).toFixed(3)})` : `rgba(198, 148, 64, ${(alpha * 0.82).toFixed(3)})`;
+    c.lineWidth = 0.7;
+    c.beginPath();
+    c.moveTo(0, -6.5);
+    c.quadraticCurveTo(-5.5, -2.5, -10.5, wingTipY);
+    c.quadraticCurveTo(-4.8, 1.5, 0, 1.6);
+    c.quadraticCurveTo(4.8, 1.5, 10.5, wingTipY);
+    c.quadraticCurveTo(5.5, -2.5, 0, -6.5);
+    c.closePath();
+    c.fill();
+    c.stroke();
+
+    // Forked slender ink-violet tail
+    c.strokeStyle = isDark ? `rgba(218, 198, 255, ${(alpha * 0.80).toFixed(3)})` : `rgba(120, 94, 196, ${(alpha * 0.80).toFixed(3)})`;
+    c.lineWidth = 0.85;
+    c.beginPath();
+    c.moveTo(-1.2, 1.8);
+    c.lineTo(-3.2, 7.2);
+    c.moveTo(1.2, 1.8);
+    c.lineTo(3.2, 7.2);
+    c.stroke();
+    c.restore();
+  }
+
   function renderCanvas(dt) {
     if (!ctx || !canvasEl || stageW < 100) return;
     const w = stageW;
     const isMountain = prefs.preset === 'mountain';
     ctx.clearRect(0, 0, w, canvasH);
 
-    const railY = 68;
+    const railY = RAIL_Y;
+    const nowSec = performance.now() * 0.001;
 
-    // 1. Calm sparse anti-gravity stardust / mountain firefly motes
-    for (const d of dust) {
-      d.y -= d.vy * dt * (isMountain ? 0.85 : 1);
-      d.phase += dt * 1.5;
-      const px = d.x * w + Math.sin(d.phase) * (isMountain ? 6.0 : 4.5);
-      if (d.y < 10) {
-        d.y = railY + 2;
-        d.x = 0.06 + Math.random() * 0.88;
+    // 0. Quota Live Weather Atmosphere (Mist / Overload Storm Clouds)
+    if (weatherMode === 'mist' || weatherMode === 'storm') {
+      const bands = weatherMode === 'storm' ? 3 : 2;
+      for (let b = 0; b < bands; b += 1) {
+        const cx = w * (0.22 + b * 0.28) + Math.sin(nowSec * (0.28 + b * 0.11) + b * 2.1) * 28;
+        const cy = railY - 12 - b * 7;
+        const rx = Math.min(180, w * 0.28);
+        const ry = weatherMode === 'storm' ? 20 : 14;
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.scale(1, ry / rx);
+        const cg = ctx.createRadialGradient(0, 0, rx * 0.08, 0, 0, rx);
+        if (weatherMode === 'storm') {
+          cg.addColorStop(0, isDark ? 'rgba(92, 68, 152, 0.34)' : 'rgba(116, 98, 166, 0.24)');
+          cg.addColorStop(0.6, isDark ? 'rgba(66, 48, 118, 0.16)' : 'rgba(136, 118, 184, 0.12)');
+          cg.addColorStop(1, 'rgba(66, 48, 118, 0)');
+        } else {
+          cg.addColorStop(0, isDark ? 'rgba(182, 164, 240, 0.22)' : 'rgba(156, 136, 214, 0.18)');
+          cg.addColorStop(0.65, isDark ? 'rgba(154, 134, 224, 0.09)' : 'rgba(156, 136, 214, 0.07)');
+          cg.addColorStop(1, 'rgba(154, 134, 224, 0)');
+        }
+        ctx.fillStyle = cg;
+        ctx.beginPath();
+        ctx.arc(0, 0, rx, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
       }
-      const fadeTop = Math.min(1, (d.y - 10) / 18);
-      const fadeBot = Math.min(1, (railY + 4 - d.y) / 14);
-      const a = d.alpha * fadeTop * fadeBot * (isDark ? 1 : 0.76);
+      // Subtle occasional cloud lightning wisp during 503 Overload
+      if (weatherMode === 'storm') {
+        nextStormFlashAt -= dt;
+        if (nextStormFlashAt <= 0 && stormFlash <= 0) {
+          stormFlash = 1;
+          stormFlashX = 0.22 + Math.random() * 0.56;
+          nextStormFlashAt = 2.6 + Math.random() * 2.4;
+        }
+        if (stormFlash > 0) {
+          stormFlash = Math.max(0, stormFlash - dt * 4.8);
+          const lx = w * stormFlashX;
+          const fa = Math.sin(stormFlash * Math.PI) * 0.55;
+          const lg = ctx.createRadialGradient(lx, railY - 18, 2, lx, railY - 18, 46);
+          lg.addColorStop(0, `rgba(218, 232, 255, ${fa.toFixed(3)})`);
+          lg.addColorStop(0.5, `rgba(176, 162, 255, ${(fa * 0.42).toFixed(3)})`);
+          lg.addColorStop(1, 'rgba(176, 162, 255, 0)');
+          ctx.fillStyle = lg;
+          ctx.beginPath();
+          ctx.arc(lx, railY - 18, 46, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+    }
+
+    // 1. Calm sparse anti-gravity stardust (reverses into gentle falling star-snow when quota is 0%)
+    const isSnow = weatherMode === 'snow';
+    const isRadiant = weatherMode === 'radiant';
+    const minDustY = railY - 58;
+    for (const d of dust) {
+      if (d.extra && !isRadiant && !isSnow) continue;
+      if (isSnow) {
+        d.y += (d.vy * 1.15) * dt;
+        d.phase += dt * 1.1;
+        if (d.y > railY + 2) {
+          d.y = minDustY - Math.random() * 14;
+          d.x = 0.05 + Math.random() * 0.90;
+        }
+      } else {
+        const speedMul = (isMountain ? 0.85 : 1) * (isRadiant ? 1.18 : (weatherMode === 'mist' ? 0.72 : 1));
+        d.y -= d.vy * dt * speedMul;
+        d.phase += dt * 1.5;
+        if (d.y < minDustY) {
+          d.y = railY + 2;
+          d.x = 0.06 + Math.random() * 0.88;
+        }
+      }
+      const px = d.x * w + Math.sin(d.phase) * (isSnow ? 8.5 : (isMountain ? 6.0 : 4.5));
+      const fadeTop = Math.min(1, Math.max(0, (d.y - (minDustY - 4)) / 18));
+      const fadeBot = Math.min(1, Math.max(0, (railY + 4 - d.y) / 14));
+      const a = d.alpha * fadeTop * fadeBot * (isDark ? 1 : 0.76) * (isRadiant ? 1.18 : 1);
       if (a > 0.02) {
-        const col = d.gold
-          ? (isDark ? `rgba(252, 234, 184, ${a.toFixed(3)})` : `rgba(202, 152, 64, ${a.toFixed(3)})`)
-          : (isDark ? `rgba(222, 204, 255, ${a.toFixed(3)})` : `rgba(134, 102, 214, ${a.toFixed(3)})`);
-        if (d.sparkle) {
-          drawFourPointStar(ctx, px, d.y, d.r * 1.05, col);
+        const col = isSnow
+          ? (isDark ? `rgba(214, 232, 255, ${(a * 0.92).toFixed(3)})` : `rgba(126, 152, 224, ${(a * 0.85).toFixed(3)})`)
+          : (d.gold || (isRadiant && d.extra)
+            ? (isDark ? `rgba(252, 234, 184, ${a.toFixed(3)})` : `rgba(202, 152, 64, ${a.toFixed(3)})`)
+            : (isDark ? `rgba(222, 204, 255, ${a.toFixed(3)})` : `rgba(134, 102, 214, ${a.toFixed(3)})`));
+        if (d.sparkle || (isRadiant && d.extra)) {
+          drawFourPointStar(ctx, px, d.y, d.r * (isSnow ? 0.95 : 1.05), col);
         } else {
           ctx.fillStyle = col;
           ctx.beginPath();
-          ctx.arc(px, d.y, d.r, 0, Math.PI * 2);
+          ctx.arc(px, d.y, isSnow ? d.r * 1.05 : d.r, 0, Math.PI * 2);
           ctx.fill();
         }
       }
@@ -1546,6 +1895,138 @@
       }
     }
 
+    // 5.5. Whole-Bar Send Resonance + Low-Profile Ascending Messengers (Starlight Arrow / Ink Swallow)
+    for (let i = messengers.length - 1; i >= 0; i -= 1) {
+      const m = messengers[i];
+      m.t += dt;
+      if (m.t >= m.dur) {
+        messengers.splice(i, 1);
+        continue;
+      }
+      // Phase A: Full-width edge-to-center converging light surge (starts cleanly from both outer edges!)
+      if (m.t < 0.38) {
+        const cp = Math.min(1, m.t / 0.36);
+        const ease = 1 - Math.pow(1 - cp, 2.2);
+        const maxHalf = Math.max(80, w * 0.5 - 12);
+        const halfSpan = maxHalf * (1 - ease);
+        const ca = Math.sin(cp * Math.PI) * 0.88;
+        // Soft full-rail luminous swell tying left & right anchors together
+        const swellA = Math.sin(cp * Math.PI) * 0.34;
+        const fullG = ctx.createLinearGradient(12, railY, w - 12, railY);
+        fullG.addColorStop(0, 'rgba(206, 182, 255, 0)');
+        fullG.addColorStop(0.12, isDark ? `rgba(218, 192, 255, ${swellA.toFixed(3)})` : `rgba(148, 112, 232, ${swellA.toFixed(3)})`);
+        fullG.addColorStop(0.5, isDark ? `rgba(255, 240, 196, ${(swellA * 1.45).toFixed(3)})` : `rgba(218, 164, 68, ${(swellA * 1.35).toFixed(3)})`);
+        fullG.addColorStop(0.88, isDark ? `rgba(184, 212, 255, ${swellA.toFixed(3)})` : `rgba(134, 158, 232, ${swellA.toFixed(3)})`);
+        fullG.addColorStop(1, 'rgba(184, 212, 255, 0)');
+        ctx.strokeStyle = fullG;
+        ctx.lineWidth = 4.2;
+        ctx.beginPath();
+        ctx.moveTo(12, railY);
+        ctx.lineTo(w - 12, railY);
+        ctx.stroke();
+
+        for (const side of [-1, 1]) {
+          const px = m.cx + side * halfSpan;
+          const tail = m.cx + side * Math.min(maxHalf, halfSpan + 84);
+          const cg = ctx.createLinearGradient(tail, railY, px, railY);
+          cg.addColorStop(0, 'rgba(206, 182, 255, 0)');
+          cg.addColorStop(0.68, isDark ? `rgba(218, 194, 255, ${(ca * 0.62).toFixed(3)})` : `rgba(148, 112, 232, ${(ca * 0.56).toFixed(3)})`);
+          cg.addColorStop(1, isDark ? `rgba(255, 246, 214, ${ca.toFixed(3)})` : `rgba(220, 166, 68, ${ca.toFixed(3)})`);
+          ctx.strokeStyle = cg;
+          ctx.lineWidth = 2.4;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(tail, railY);
+          ctx.lineTo(px, railY);
+          ctx.stroke();
+        }
+      }
+      // Phase B: Restrained, unhurried low-profile ascent (44.5px golden balance)
+      if (m.t >= 0.18) {
+        const u = Math.min(1, (m.t - 0.18) / (m.dur - 0.18));
+        const easeOut = 1 - Math.pow(1 - u, 2.2);
+        const climbH = 44.5;
+        const x = m.cx + Math.sin(u * Math.PI * (m.kind === 'swallow' ? 1.25 : 0.95)) * m.sway;
+        const y = railY - 4 - easeOut * climbH;
+        const prevU = Math.max(0, u - 0.05);
+        const prevEase = 1 - Math.pow(1 - prevU, 2.2);
+        const prevX = m.cx + Math.sin(prevU * Math.PI * (m.kind === 'swallow' ? 1.25 : 0.95)) * m.sway;
+        const prevY = railY - 4 - prevEase * climbH;
+        const angle = Math.atan2(x - prevX, -(y - prevY));
+        const fade = u < 0.20 ? (u / 0.20) : (u > 0.66 ? (1 - (u - 0.66) / 0.34) : 1);
+
+        // Soft trailing silk ribbon
+        const tailU = Math.max(0, u - 0.28);
+        const tailEase = 1 - Math.pow(1 - tailU, 2.2);
+        const tailX = m.cx + Math.sin(tailU * Math.PI * (m.kind === 'swallow' ? 1.25 : 0.95)) * m.sway;
+        const tailY = railY - 4 - tailEase * climbH;
+        const tg = ctx.createLinearGradient(tailX, tailY, x, y);
+        tg.addColorStop(0, 'rgba(206, 182, 255, 0)');
+        tg.addColorStop(0.65, isDark ? `rgba(218, 194, 255, ${(fade * 0.36).toFixed(3)})` : `rgba(146, 110, 228, ${(fade * 0.32).toFixed(3)})`);
+        tg.addColorStop(1, isDark ? `rgba(255, 246, 218, ${(fade * 0.72).toFixed(3)})` : `rgba(220, 166, 68, ${(fade * 0.68).toFixed(3)})`);
+        ctx.strokeStyle = tg;
+        ctx.lineWidth = m.kind === 'swallow' ? 1.65 : 1.85;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(tailX, tailY);
+        ctx.quadraticCurveTo((tailX + x) * 0.5, (tailY + y) * 0.5 + 3, x, y);
+        ctx.stroke();
+
+        // Subtle center halo ring on departure
+        if (u < 0.42) {
+          const rp = u / 0.42;
+          const rr = 6 + rp * 26;
+          const ra = (1 - rp) * 0.46;
+          ctx.strokeStyle = isDark ? `rgba(255, 242, 204, ${ra.toFixed(3)})` : `rgba(210, 158, 66, ${ra.toFixed(3)})`;
+          ctx.lineWidth = 1.15;
+          ctx.beginPath();
+          ctx.ellipse(m.cx, railY, rr, rr * 0.22, 0, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+
+        if (m.kind === 'swallow') {
+          drawInkSwallowMessenger(ctx, x, y, angle, m.t * 18, fade * 0.92);
+        } else {
+          drawStarArrowMessenger(ctx, x, y, angle, fade * 0.92);
+        }
+
+        m.trailAcc += dt;
+        if (m.trailAcc >= 0.055 && u < 0.80) {
+          m.trailAcc = 0;
+          trails.push({
+            x: x + (Math.random() - 0.5) * 5,
+            y: y + 3 + (Math.random() - 0.5) * 4,
+            vx: (Math.random() - 0.5) * 10,
+            vy: 4 + Math.random() * 8,
+            r: 0.8 + Math.random() * 0.95,
+            life: 0,
+            maxLife: 0.50 + Math.random() * 0.30,
+            gold: Math.random() < 0.6,
+            star: m.kind === 'arrow' ? Math.random() < 0.35 : Math.random() < 0.14
+          });
+        }
+        // Soft dissolve stardust at restrained apex
+        if (!m.bursted && u >= 0.78) {
+          m.bursted = true;
+          for (let k = 0; k < 5; k += 1) {
+            const ang = (Math.PI * 2 * k) / 5 + Math.random() * 0.4;
+            const spd = 9 + Math.random() * 14;
+            trails.push({
+              x,
+              y,
+              vx: Math.cos(ang) * spd,
+              vy: Math.sin(ang) * spd - 4,
+              r: 0.85 + Math.random() * 0.95,
+              life: 0,
+              maxLife: 0.50 + Math.random() * 0.30,
+              gold: k % 2 === 0,
+              star: k < 1 && m.kind === 'arrow'
+            });
+          }
+        }
+      }
+    }
+
     // 5. Flight stardust trails & typing star sparks
     for (let i = trails.length - 1; i >= 0; i -= 1) {
       const p = trails[i];
@@ -1621,9 +2102,11 @@
 
     if (!syncGeometry()) return;
     applyThemeClass(false);
+    syncWeatherState(false);
 
     typingEnergy = Math.max(0, typingEnergy - dt * 0.85);
     crestPulse = Math.max(0, crestPulse - dt * 3.0);
+    sendPulse = Math.max(0, sendPulse - dt * 1.35);
 
     isRunning = detectRunningState(ts);
     if (isRunning && !wasRunning) {
@@ -1637,6 +2120,7 @@
     if (stageEl) {
       stageEl.classList.toggle('running', isRunning);
       stageEl.classList.toggle('typing', typingEnergy > 0.12);
+      stageEl.classList.toggle('sending', sendPulse > 0.18);
     }
     if (wasRunning && !isRunning) {
       sweepProgress = 0;
@@ -1646,29 +2130,30 @@
 
     if (prefs.preset === 'mountain') {
       if (mtMoonGroup) {
-        const mScale = 1 + (isRunning ? 0.045 : 0.022) * Math.sin(ts * 0.0016) + typingEnergy * 0.03;
+        const mScale = 1 + (isRunning ? 0.045 : 0.022) * Math.sin(ts * 0.0016) + typingEnergy * 0.03 + sendPulse * 0.065;
         const mY = 22 + Math.sin(ts * 0.0012) * 0.9;
         mtMoonGroup.setAttribute('transform', `translate(106, ${mY.toFixed(2)}) scale(${mScale.toFixed(3)})`);
       }
       if (mtCloudLeft) {
-        const driftL = Math.sin(ts * 0.00055) * 4.2;
+        const driftL = Math.sin(ts * 0.00055) * 4.2 + sendPulse * 3.5;
         mtCloudLeft.setAttribute('transform', `translate(${driftL.toFixed(2)}, 0)`);
       }
       if (mtCloudRight) {
-        const driftR = Math.cos(ts * 0.00062) * 3.6;
+        const driftR = Math.cos(ts * 0.00062) * 3.6 - sendPulse * 3.0;
         mtCloudRight.setAttribute('transform', `translate(${driftR.toFixed(2)}, 0)`);
       }
       if (mtMidStar) {
-        // Gentle bobbing of the sculpted starlight skiff (x=284) + soft lantern pulse on typing
-        const bY = 21.5 + Math.sin(ts * 0.0015) * 0.75;
+        // Gentle bobbing of the sculpted starlight skiff (x=284) + soft lantern pulse on typing/sending
+        const bY = 21.5 + Math.sin(ts * 0.0015) * 0.75 - sendPulse * 1.1;
         const bRot = Math.sin(ts * 0.0011) * 1.3;
-        const bScale = 1 + crestPulse * 0.04;
+        const bScale = 1 + crestPulse * 0.04 + sendPulse * 0.05;
         mtMidStar.setAttribute('transform', `translate(284, ${bY.toFixed(2)}) rotate(${bRot.toFixed(2)}) scale(${bScale.toFixed(3)})`);
       }
       updateCrane(dt);
     } else {
-      const outerSpeed = isRunning ? 52 : (15 + typingEnergy * 24);
-      const innerSpeed = isRunning ? -76 : (-22 - typingEnergy * 36);
+      const weatherSpeedMul = weatherMode === 'snow' ? 0.24 : (weatherMode === 'mist' ? 0.52 : (weatherMode === 'radiant' ? 1.25 : 1));
+      const outerSpeed = isRunning ? 52 : ((15 + typingEnergy * 24) * weatherSpeedMul + sendPulse * 78);
+      const innerSpeed = isRunning ? -76 : ((-22 - typingEnergy * 36) * weatherSpeedMul - sendPulse * 112);
       outerAngle = (outerAngle + outerSpeed * dt) % 360;
       innerAngle = (innerAngle + innerSpeed * dt) % 360;
       if (astrolabeOuter) astrolabeOuter.setAttribute('transform', `translate(93, 27) rotate(${outerAngle.toFixed(2)})`);
@@ -1723,6 +2208,51 @@
     }
   }
 
+  function composerHasPayload(comp) {
+    if (!comp) return false;
+    const inp = comp.querySelector('textarea, [contenteditable="true"]');
+    if (inp) {
+      const txt = (inp.value ?? inp.textContent ?? '').trim();
+      if (txt.length > 0) return true;
+    }
+    if (comp.querySelector('img[src], [data-attachment], [class*="attachment"]')) return true;
+    return false;
+  }
+
+  function onComposerKeyDown(e) {
+    if (prefs.preset === 'off') return;
+    if (e.key !== 'Enter' || e.shiftKey || e.altKey || e.ctrlKey || e.metaKey) return;
+    if (e.isComposing || e.keyCode === 229) return;
+    const comp = e.target?.closest?.('.surface-composer');
+    if (comp && composerHasPayload(comp)) {
+      spawnSendMessenger();
+    }
+  }
+
+  function onComposerPointerDown(e) {
+    if (prefs.preset === 'off' || e.button !== 0) return;
+    const btn = e.target?.closest?.('button, [role="button"]');
+    if (!btn) return;
+    const comp = btn.closest('.surface-composer');
+    if (!comp || btn.disabled) return;
+    const label = `${btn.getAttribute('aria-label') || ''} ${btn.getAttribute('title') || ''}`.toLowerCase();
+    if (/stop|cancel|abort|停止|取消|attach|upload|mic|voice|model|plus|add|mention/.test(label)) return;
+    if (/send|submit|发送|提交/.test(label)) {
+      if (composerHasPayload(comp)) spawnSendMessenger();
+      return;
+    }
+    // Primary circular submit button at the bottom-right corner of the composer
+    const cr = comp.getBoundingClientRect();
+    const br = btn.getBoundingClientRect();
+    if (br.right >= cr.right - 36 && br.bottom >= cr.bottom - 36 && br.width >= 24 && br.width <= 48 && !btn.querySelector('svg rect')) {
+      if (composerHasPayload(comp)) spawnSendMessenger();
+    }
+  }
+
+  function onQuotaStateEvent() {
+    syncWeatherState(true);
+  }
+
   function onCommand(e) {
     const act = e?.detail?.action;
     if (act === 'set-preset') setPreset(e.detail.preset);
@@ -1731,12 +2261,14 @@
         sweepProgress = 0;
         triggerAccentFlight();
       }
+    } else if (act === 'send-fx') {
+      spawnSendMessenger();
     } else if (act === 'query') {
       window.dispatchEvent(new CustomEvent('agy-star-composer-state', { detail: { preset: prefs.preset } }));
     }
   }
 
-  function onKeyDown(e) {
+  function onShortcutKeyDown(e) {
     if ((e.metaKey || e.ctrlKey) && e.shiftKey && !e.altKey && (e.key === 'D' || e.key === 'd')) {
       e.preventDefault();
       const idx = PRESET_ORDER.indexOf(prefs.preset);
@@ -1751,8 +2283,11 @@
     if (resizeObs) { try { resizeObs.disconnect(); } catch (_) {} }
     document.removeEventListener('input', onInput, true);
     document.removeEventListener('focusin', onFocusIn, true);
-    window.removeEventListener('keydown', onKeyDown, true);
+    document.removeEventListener('keydown', onComposerKeyDown, true);
+    document.removeEventListener('pointerdown', onComposerPointerDown, true);
+    window.removeEventListener('keydown', onShortcutKeyDown, true);
     window.removeEventListener('agy-star-composer-command', onCommand);
+    window.removeEventListener('agy-star-quota-state', onQuotaStateEvent);
     stageEl?.remove();
     styleEl?.remove();
     delete window[STATE_KEY];
@@ -1766,13 +2301,17 @@
     ensureStyle();
     initDust();
     buildDOM();
+    syncWeatherState(true);
     if (typeof ResizeObserver === 'function') {
       resizeObs = new ResizeObserver(() => syncGeometry());
     }
     document.addEventListener('input', onInput, true);
     document.addEventListener('focusin', onFocusIn, true);
-    window.addEventListener('keydown', onKeyDown, true);
+    document.addEventListener('keydown', onComposerKeyDown, true);
+    document.addEventListener('pointerdown', onComposerPointerDown, true);
+    window.addEventListener('keydown', onShortcutKeyDown, true);
     window.addEventListener('agy-star-composer-command', onCommand);
+    window.addEventListener('agy-star-quota-state', onQuotaStateEvent);
     window.dispatchEvent(new CustomEvent('agy-star-composer-state', { detail: { preset: prefs.preset } }));
     rafId = requestAnimationFrame(tick);
   }
@@ -1781,6 +2320,8 @@
     installed: true,
     setPreset,
     fly: triggerAccentFlight,
+    sendFx: spawnSendMessenger,
+    getWeather: () => weatherMode,
     getPreset: () => prefs.preset,
     destroy
   };
