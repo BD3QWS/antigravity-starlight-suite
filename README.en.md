@@ -2,11 +2,11 @@
 
 # ✦ Antigravity Starlight Suite
 
-**Non-invasive Dynamic Composer Dioramas + Live Quota Weather (`v0.3.1`), 110+ Line Multi-Context 6-State Pet, `Antigravity, GO!!!` Launch Splash, Starlight Theme, Starburst Comet Engine, Reasoning Effort Slider & Optional `zh-CN` Localization Suite for Google Antigravity**
+**Non-invasive Dynamic Composer Dioramas + 5-Act Cinema Showcase + Live Quota Weather (`v0.3.2`), 110+ Line Multi-Context 6-State Pet, `Antigravity, GO!!!` Launch Splash, Starlight Theme, Starburst Comet Engine, Reasoning Effort Slider & Optional `zh-CN` Localization Suite for Google Antigravity**
 
 > **License Scope**: Code is **MIT** / Character & artwork assets are **non-commercial** (see [`NOTICE.md`](./NOTICE.md)) · **Security**: Local CDP port binds strictly to **`127.0.0.1`** (never exposed to LAN or Internet)
 
-[![Version](https://img.shields.io/badge/Release-v0.3.1_Dioramas_%2B_Live_Weather_%2B_110%2B_Lines-8b5cf6.svg)](#v031-dynamic-composer-dioramas-preview)
+[![Version](https://img.shields.io/badge/Release-v0.3.2_Composer_Cinema_%2B_Live_Weather_%2B_110%2B_Lines-8b5cf6.svg)](#v032-dynamic-composer-dioramas-preview)
 [![License: MIT](https://img.shields.io/badge/License-MIT_(Code)-7c5cff.svg)](./LICENSE)
 [![Zero Invasive](https://img.shields.io/badge/Injection-100%25_Zero--Invasive_CDP-38bdf8.svg)](#how-it-works)
 [![i18n](https://img.shields.io/badge/Localization-Optional_zh--CN_Pack-f472b6.svg)](#installation)
@@ -34,9 +34,9 @@ English | [简体中文](./README.md)
 | :---: | :---: |
 | ![Starburst Grand Comet Preview](./docs/preview/starburst-comet.webp) | ![Starburst Supernova Shockwave Preview](./docs/preview/starburst-afterglow.webp) |
 
-### 🌌 `v0.3.1` Dynamic Composer Dioramas Preview
+### 🌌 `v0.3.2` Dynamic Composer Dioramas Preview
 
-> **Live in `v0.3.1`**: Low-profile (`~48px`) interactive composer dioramas with instant zero-restart switching, bell-weighted typing ripples, **whole-bar coordinated send messengers (starlight arrow / golden ink swallow)**, edge-to-edge AI running comet streams, **8-state live quota weather (radiant / mist / falling star-snow / storm clouds)**, butterfly/crane completion flights, physical layer-safe stacking behind workspace cards, and clean home-screen prompt-suggestion hiding.
+> **Live in `v0.3.2`**: Low-profile (`~48px`) interactive composer dioramas with instant zero-restart switching, one-click **7s 5-Act Composer Cinema Showcase (`🎬 Cinema` — golden ink-brush scroll unveil → wing-wake silk clouds & ground reflections → smooth Night-to-Dawn wallpaper crossfade → calligraphic seal title → seamless auto-restore)**, bell-weighted typing ripples, **whole-bar coordinated send messengers (starlight arrow / golden ink swallow)**, edge-to-edge AI running comet streams, **8-state live quota weather (radiant / mist / falling star-snow / storm clouds)**, physical layer-safe stacking behind workspace cards, and clean home-screen prompt-suggestion hiding.
 
 | ✨ Starlight Orbit (Amethyst · Astrolabe · Butterfly) | ⛰️ Violet Mist Mountain (Peaks · Pagoda · Skiff · Crane) |
 | :---: | :---: |
@@ -44,11 +44,11 @@ English | [简体中文](./README.md)
 
 ---
 
-## ✨ What's Inside (`v0.3.1`)
+## ✨ What's Inside (`v0.3.2`)
 
 One zero-dependency, **100% non-invasive** suite that transforms Google Antigravity's desktop UI via local Chrome DevTools Protocol (CDP) runtime injection — **never touching `Antigravity.app`, `Antigravity.exe`, or `app.asar`**.
 
-### 0. 🌌 New in `v0.3.1` — Dynamic Composer Dioramas & Live Quota Weather (`star-composer.js`)
+### 0. 🌌 New in `v0.3.2` — Dynamic Composer Dioramas, 🎬 5-Act Cinema Showcase & Live Quota Weather (`star-composer.js`)
 - **Two Switchable Low-Profile Presets (Instant Switching, Zero Restart, `--no-skin` Friendly)**:
   - **✨ Starlight Orbit (`orbit`)**: slender faceted amethyst needle crystals + asymmetric constellation ribbon (off-center 4-point star crest & luminous crescent) + counter-rotating astrolabe + translucent starlight butterfly perched on the crystal peak.
   - **⛰️ Violet Mist Mountain (`mountain`)**: layered Eastern ink-violet mountain peaks with silver-gold moonlit ridges + gnarled Song-style ridge pine + unobstructed 3-tier lantern pagoda at the slope toe + mid-span solitary starlight skiff with warm bow lantern + veiled cold crescent moon + fine-brush red-crowned starlight crane.
@@ -58,6 +58,7 @@ One zero-dependency, **100% non-invasive** suite that transforms Google Antigrav
   - **Coordinated Send Resonance**: pressing Enter or clicking Send pulses the full top rail, lights up left/right anchors, flutters the perched butterfly/crane, and launches a restrained `44.5px` ascending **starlight arrow / golden ink swallow**;
   - **AI Running (Official Fiber `runState` + `--no-pet` Fallback)**: 3-layer feathered edge-to-edge comet energy strand gliding cleanly across the top rail, launching a completion sweep & butterfly/crane flight when the turn finishes;
   - **Live 8-State Quota Weather (preview anytime via Panel → `Preview 8`)**: radiant bonus gold stars for Unlimited → calm mist & slower astrolabe at `1–19%` → gently falling ice-blue **star-snow** at `0%` → drifting dusk storm clouds with subtle flashes on `503` overload;
+  - **🎬 One-Click 5-Act Cinema Showcase (New in `v0.3.2`)**: click **`🎬 Cinema`** in the switcher panel to auto-collapse the panel and play a 7s choreographed micro-theater — always opens in dark twilight, unveils the three diorama landmarks via a curved ink-gold brush stroke with awakening halos, sweeps wing-wake gossamer silk clouds, falling petals, and gliding ground-rail reflections across the composer while crossfading seamlessly into Lavender Dawn, displays a Song-style calligraphic title & cinnabar seal stamp, and automatically crossfades back to your original wallpaper without mutating saved preferences;
   - **Automatic Day/Night Palette Sync**: seamlessly adapts between deep violet-gold night and soft celadon-violet ink-wash light themes.
 - **Physical Layer Protection & Clean Home Screen**: sinks cleanly to `z-index: -1` inside `#root` under the transparent Starlight skin so workspace UI (AI question cards, approvals, Model / Usage popovers, chat text) always stays strictly on top; hides cluttering home-screen prompt suggestions and stays visible in Showcase Mode.
 
@@ -178,11 +179,12 @@ node scripts/launch-starlight.mjs --bundle dist/custom.js
 
 ---
 
-## 🗺️ `v0.3.1` Live & Roadmap
+## 🗺️ `v0.3.2` Live & Roadmap
 
 - ✅ **Live in `v0.2.x`**: 4-Tier Dynamic Sky (`Soft` / `Vivid` / `Starburst` / `Off`) + Showcase Mode + 8-State Almanac + Windows GUI Installer + 4-Slot Wallpaper Studio + Full EN/`zh-CN` Runtime + `--no-skin` Mode + 🚀 `Antigravity, GO!!!` Launch Splash (`v0.2.2`) + 🐱 6-State Live2D Official `runState` Synced Pet (`v0.2.4`).
 - ✅ **🌌 `v0.3.1` Stable Live**: Dynamic Composer Dioramas (**Starlight Orbit** × **Violet Mist Mountain**) + **Whole-Bar Coordinated Send Messengers** + **8-State Live Quota Weather** + physical `z-index: -1` workspace layering + clean home-screen suggestion hiding + Showcase Mode support + **110+ line bilingual multi-context pet quote engine**.
-- **🌸 `v0.3.x` Next Polish**: one-click cinematic **Composer Mini-Animation** showcase & the 3rd preset (**Starlight Lily Garden**).
+- ✅ **🎬 `v0.3.2` Stable Live**: One-click **5-Act Composer Cinema Showcase** (ink-gold brush scroll unveil, crane/butterfly wing-wake silk clouds, ground reflections & petal water ripples, Song-style seal calligraphy) + zero-side-effect **Night → Dawn wallpaper crossfade with seamless auto-restore**.
+- **🌸 `v0.3.x` Next Polish**: the 3rd composer diorama preset (**Starlight Lily Garden**).
 - **🎬 `v0.4.0` Dynamic Animation Milestone**:
   - **Live Character Wallpapers**: I2V loop-locked animated character wallpapers fused with code-driven optical starlight;
   - **Animated Character Launch Splash**: cinema-grade animated character greeting transitioning into the Starlight workspace.

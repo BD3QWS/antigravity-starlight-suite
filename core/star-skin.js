@@ -148,13 +148,23 @@
     return false;
   }
 
-  function getActiveWallpaper() {
+  let cinemaTempWallpaperId = null;
+  let cinemaFadeEl = null;
+
+  function getBaseWallpaper() {
     if (prefs.wallpaperId === 'off') return null;
     if (!prefs.wallpaperId || prefs.wallpaperId === 'auto') {
       const preferDark = detectAppDark();
       return WALLPAPERS.find((w) => w.id === (preferDark ? 'a-dark' : 'a-light')) || WALLPAPERS[0];
     }
     return WALLPAPERS.find((w) => w.id === prefs.wallpaperId) || WALLPAPERS[0];
+  }
+
+  function getActiveWallpaper() {
+    if (cinemaTempWallpaperId) {
+      return WALLPAPERS.find((w) => w.id === cinemaTempWallpaperId) || WALLPAPERS[0];
+    }
+    return getBaseWallpaper();
   }
 
   let colorProbeCtx = null;
@@ -1370,10 +1380,77 @@
   }
 
   function cycleWallpaper() {
+    cinemaTempWallpaperId = null;
     const order = [...WALLPAPERS.map((w) => w.id), 'off'];
     const curId = prefs.wallpaperId === 'auto' ? (getActiveWallpaper()?.id || order[0]) : prefs.wallpaperId;
     const idx = order.indexOf(curId);
     prefs.wallpaperId = order[(idx + 1) % order.length];
+    savePrefs(prefs);
+    applyWallpaperVisual();
+  }
+
+  function spawnWallpaperCrossfade(durationMs = 780) {
+    if (!layer || !layer.isConnected || layer.style.display === 'none') return;
+    if (cinemaFadeEl && cinemaFadeEl.isConnected) {
+      try { cinemaFadeEl.remove(); } catch (_) {}
+    }
+    const ov = layer.cloneNode(true);
+    ov.removeAttribute('id');
+    ov.setAttribute('aria-hidden', 'true');
+    ov.setAttribute('data-agy-star-ui', '1');
+    ov.style.transition = `opacity ${Math.max(220, durationMs)}ms cubic-bezier(0.22, 1, 0.36, 1)`;
+    ov.style.opacity = layer.style.opacity || String((prefs.opacity / 100).toFixed(2));
+    layer.insertAdjacentElement('afterend', ov);
+    cinemaFadeEl = ov;
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        ov.style.opacity = '0';
+      });
+    });
+    setTimeout(() => {
+      try { if (ov.isConnected) ov.remove(); } catch (_) {}
+      if (cinemaFadeEl === ov) cinemaFadeEl = null;
+    }, Math.max(260, durationMs) + 120);
+  }
+
+  function setCinemaTempTone(targetTone, durationMs = 780) {
+    const base = getBaseWallpaper();
+    if (!base) return;
+    const prefix = String(base.id || '').split('-')[0];
+    const mate = WALLPAPERS.find((w) => w.id === `${prefix}-${targetTone}`)
+      || WALLPAPERS.find((w) => w.tone === targetTone);
+    if (!mate) return;
+    const curShown = getActiveWallpaper();
+    if (curShown && curShown.id === mate.id) {
+      cinemaTempWallpaperId = mate.id === base.id ? null : mate.id;
+      return;
+    }
+    spawnWallpaperCrossfade(durationMs);
+    cinemaTempWallpaperId = mate.id;
+    applyWallpaperVisual();
+  }
+
+  function restoreCinemaTempWallpaper(durationMs = 760) {
+    if (cinemaTempWallpaperId === null) return;
+    const curShown = getActiveWallpaper();
+    const base = getBaseWallpaper();
+    cinemaTempWallpaperId = null;
+    if (curShown && base && curShown.id !== base.id) {
+      spawnWallpaperCrossfade(durationMs);
+    }
+    applyWallpaperVisual();
+  }
+
+  function toggleDayNightWallpaper() {
+    const cur = getActiveWallpaper();
+    if (!cur) return;
+    const targetTone = cur.tone === 'dark' ? 'light' : 'dark';
+    const prefix = String(cur.id || '').split('-')[0];
+    const mate = WALLPAPERS.find((w) => w.id === `${prefix}-${targetTone}`)
+      || WALLPAPERS.find((w) => w.tone === targetTone);
+    if (!mate || mate.id === cur.id) return;
+    spawnWallpaperCrossfade(760);
+    prefs.wallpaperId = mate.id;
     savePrefs(prefs);
     applyWallpaperVisual();
   }
@@ -2458,7 +2535,7 @@
             <button type="button" class="agy-sp-btn" data-composer-act="orbit">${t('星轨月台', 'Orbit')}</button>
             <button type="button" class="agy-sp-btn" data-composer-act="mountain">${t('紫雾星山', 'Mountain')}</button>
             <button type="button" class="agy-sp-btn" data-composer-act="off">${t('关闭', 'Off')}</button>
-            <button type="button" class="agy-sp-btn" data-composer-act="flight" title="${t('触发星蝶/星鹤巡航试飞', 'Trigger butterfly/crane flight')}">${t('✨ 试飞', '✨ Fly')}</button>
+            <button type="button" class="agy-sp-btn" data-composer-act="cinema" title="${t('播放 7 秒输入栏五幕微剧场小动画（暗夜起幕→流云破晓→自动归原）', 'Play 7s 5-act composer cinema showcase (Night -> Dawn crossfade -> Auto-restore)')}">${t('🎬 小动画', '🎬 Cinema')}</button>
           </div>
         </div>
         <div class="agy-sp-row">
@@ -2516,6 +2593,7 @@
     for (const btn of uiWrap.querySelectorAll('[data-wp]')) {
       btn.addEventListener('click', (e) => {
         e.stopPropagation();
+        cinemaTempWallpaperId = null;
         prefs.wallpaperId = btn.getAttribute('data-wp');
         savePrefs(prefs);
         applyWallpaperVisual();
@@ -2571,7 +2649,7 @@
     const syncComposerButtons = (preset) => {
       for (const btn of uiWrap.querySelectorAll('[data-composer-act]')) {
         const act = btn.getAttribute('data-composer-act');
-        if (act === 'flight') continue;
+        if (act === 'flight' || act === 'cinema') continue;
         btn.classList.toggle('active', act === preset);
       }
     };
@@ -2579,14 +2657,29 @@
       btn.addEventListener('click', (e) => {
         e.stopPropagation();
         const act = btn.getAttribute('data-composer-act');
-        if (act === 'flight') {
-          window.dispatchEvent(new CustomEvent('agy-star-composer-command', { detail: { action: 'flight' } }));
+        if (act === 'cinema' || act === 'flight') {
+          panelOpen = false;
+          uiWrap.classList.remove('open');
+          renderSwitcherUI();
+          window.dispatchEvent(new CustomEvent('agy-star-composer-command', {
+            detail: { action: 'cinema', toggleDayNight: true }
+          }));
         } else {
           window.dispatchEvent(new CustomEvent('agy-star-composer-command', { detail: { action: 'set-preset', preset: act } }));
           syncComposerButtons(act);
         }
       });
     }
+    window.addEventListener('agy-star-skin-command', (e) => {
+      const act = e?.detail?.action;
+      if (act === 'cinema-tone') {
+        setCinemaTempTone(e.detail.tone === 'light' ? 'light' : 'dark', Number(e.detail.durationMs) || 780);
+      } else if (act === 'cinema-restore') {
+        restoreCinemaTempWallpaper(Number(e.detail.durationMs) || 760);
+      } else if (act === 'toggle-daynight') {
+        toggleDayNightWallpaper();
+      }
+    });
     window.addEventListener('agy-star-composer-state', (e) => {
       syncComposerButtons(e?.detail?.preset || 'orbit');
     });

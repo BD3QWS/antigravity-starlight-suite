@@ -12,7 +12,7 @@ using Microsoft.Win32;
 
 [assembly: AssemblyTitle("Antigravity Starlight Setup")]
 [assembly: AssemblyProduct("Antigravity Starlight")]
-[assembly: AssemblyVersion("0.3.1.0")]
+[assembly: AssemblyVersion("0.3.2.0")]
 
 internal sealed partial class Setup : Form
 {

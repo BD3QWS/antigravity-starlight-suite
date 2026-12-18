@@ -194,7 +194,7 @@ function main() {
   const opts = parseArgs(process.argv.slice(2));
   const banner = [
     '/*',
-    ' * antigravity-starlight-suite v0.3.1 — Non-invasive runtime overlay bundle',
+    ' * antigravity-starlight-suite v0.3.2 — Non-invasive runtime overlay bundle',
     ' * Built with zero third-party dependencies. Never modifies official app files.',
     ' */'
   ].join('\n');
