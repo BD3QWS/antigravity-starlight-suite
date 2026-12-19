@@ -31,34 +31,58 @@ function Find-StarlightAntigravity {
 
 function Get-StarlightAntigravityProcess {
   param([string]$AppPath)
-  $candidates = @(Get-Process -Name Antigravity -ErrorAction SilentlyContinue | Where-Object { $_.Path -ieq $AppPath })
+  $candidates = @(Get-Process -Name Antigravity -ErrorAction SilentlyContinue | Where-Object {
+    try { (-not $_.HasExited) -and ($_.Path -ieq $AppPath) } catch { $false }
+  })
   if ($candidates.Count -eq 0) { return @() }
 
+  $sidecarCmdRe = '(?i)(?:(?:^|\s)(?:--ms-enable-electron-run-as-node|--import(?:=|\s)|--experimental-loader(?:=|\s)|--loader(?:=|\s)|--node-ipc(?:\s|$))|sidecar_sdk[\\/]register_loader\.js)'
   $procByPid = @{}
-  $cmdParents = @{}
   try {
     foreach ($p in (Get-CimInstance -ClassName Win32_Process -Filter "Name='Antigravity.exe'" -ErrorAction Stop)) {
       $procByPid[[uint32]$p.ProcessId] = $p
     }
-    foreach ($p in (Get-CimInstance -ClassName Win32_Process -Filter "Name='cmd.exe'" -ErrorAction Stop)) {
-      $cmdParents[[uint32]$p.ProcessId] = [string]$p.CommandLine
-    }
   } catch {
-    return $candidates
+    return @($candidates | Where-Object { try { -not $_.HasExited } catch { $false } })
+  }
+
+  $needsCmdParents = $false
+  foreach ($process in $candidates) {
+    $info = $procByPid[[uint32]$process.Id]
+    if (-not $info) { continue }
+    $cmdLine = [string]$info.CommandLine
+    $isTypedChild = [bool]($cmdLine -and $cmdLine -match '(?i)(?:^|\s)--type=')
+    if (-not $isTypedChild -and (-not $cmdLine -or $cmdLine -notmatch $sidecarCmdRe)) {
+      $needsCmdParents = $true
+      break
+    }
+  }
+
+  $cmdParents = @{}
+  if ($needsCmdParents) {
+    try {
+      foreach ($p in (Get-CimInstance -ClassName Win32_Process -Filter "Name='cmd.exe'" -ErrorAction Stop)) {
+        $cmdParents[[uint32]$p.ProcessId] = [string]$p.CommandLine
+      }
+    } catch {
+      # Keep going using command-line filtering if cmd.exe enumeration fails transiently.
+    }
   }
 
   $filtered = foreach ($process in $candidates) {
+    $hasExited = $true
+    try { $hasExited = [bool]$process.HasExited } catch {}
+    if ($hasExited) { continue }
     $info = $procByPid[[uint32]$process.Id]
-    if ($info) {
+    if (-not $info) { continue }
+    $cmdLine = [string]$info.CommandLine
+    $isTypedChild = [bool]($cmdLine -and $cmdLine -match '(?i)(?:^|\s)--type=')
+    if (-not $isTypedChild) {
       $parentCmd = $cmdParents[[uint32]$info.ParentProcessId]
       if ($parentCmd -and $parentCmd -match '(?i)agy-node\.cmd\b') { continue }
-      $cmdLine = [string]$info.CommandLine
-      if ($cmdLine -and $cmdLine -notmatch '(?i)(?:^|\s)--type=' -and
-          $cmdLine -match '(?i)(?:(?:^|\s)(?:--ms-enable-electron-run-as-node|--import(?:=|\s)|--experimental-loader(?:=|\s)|--loader(?:=|\s)|--node-ipc(?:\s|$))|sidecar_sdk[\\/]register_loader\.js)') {
-        continue
-      }
+      if ($cmdLine -and $cmdLine -match $sidecarCmdRe) { continue }
     }
-    $process
+    $process | Add-Member -NotePropertyName StarlightIsChild -NotePropertyValue $isTypedChild -Force -PassThru
   }
   return @($filtered)
 }
@@ -74,14 +98,16 @@ function Close-StarlightAntigravity {
   do {
     $running = @(Get-StarlightAntigravityProcess $AppPath)
     if ($running.Count -eq 0) { return }
-    $visible = @($running | Where-Object { $_.MainWindowHandle -ne 0 })
+    $visible = @($running | Where-Object { try { $_.MainWindowHandle -ne 0 } catch { $false } })
     $hasVisibleWindow = ($visible.Count -gt 0)
     if (-not $hasVisibleWindow) { break }
     foreach ($process in $visible) {
-      $hwndKey = [Int64]$process.MainWindowHandle
-      if (-not $requested.ContainsKey($hwndKey)) {
-        $requested[$hwndKey] = $process.CloseMainWindow()
-      }
+      try {
+        $hwndKey = [Int64]$process.MainWindowHandle
+        if ($hwndKey -ne 0 -and -not $requested.ContainsKey($hwndKey)) {
+          $requested[$hwndKey] = $process.CloseMainWindow()
+        }
+      } catch {}
     }
     Start-Sleep -Milliseconds 250
   } while ([DateTime]::UtcNow -lt $deadline)
@@ -95,25 +121,52 @@ function Close-StarlightAntigravity {
   while ([DateTime]::UtcNow -lt $graceDeadline) {
     $running = @(Get-StarlightAntigravityProcess $AppPath)
     if ($running.Count -eq 0) { return }
-    if (@($running | Where-Object { $_.MainWindowHandle -ne 0 }).Count -gt 0) {
+    if (@($running | Where-Object { try { $_.MainWindowHandle -ne 0 } catch { $false } }).Count -gt 0) {
       throw 'Antigravity stayed open. Save your work, quit Antigravity completely, and retry.'
     }
     Start-Sleep -Milliseconds 200
   }
 
-  foreach ($process in @(Get-StarlightAntigravityProcess $AppPath)) {
-    if ($process.MainWindowHandle -eq 0) {
-      Stop-Process -Id $process.Id -Force -ErrorAction SilentlyContinue
-    }
-  }
-
-  $killDeadline = [DateTime]::UtcNow.AddSeconds(4)
+  $taskkill = Join-Path $env:SystemRoot 'System32\taskkill.exe'
+  $hasTaskkill = Test-Path -LiteralPath $taskkill -PathType Leaf
+  $killStart = [DateTime]::UtcNow
+  $killDeadline = $killStart.AddSeconds(10)
+  $lastForceAt = [DateTime]::MinValue
   do {
     $running = @(Get-StarlightAntigravityProcess $AppPath)
     if ($running.Count -eq 0) { return }
+    if (@($running | Where-Object { try { $_.MainWindowHandle -ne 0 } catch { $false } }).Count -gt 0) {
+      throw 'Antigravity stayed open. Save your work, quit Antigravity completely, and retry.'
+    }
+    $now = [DateTime]::UtcNow
+    if (($now - $lastForceAt).TotalMilliseconds -ge 500) {
+      $lastForceAt = $now
+      $headless = @($running | Where-Object { try { (-not $_.HasExited) -and ($_.MainWindowHandle -eq 0) } catch { $false } })
+      $mains = @($headless | Where-Object { -not $_.StarlightIsChild })
+      $children = @($headless | Where-Object { $_.StarlightIsChild })
+      foreach ($process in $mains) {
+        Stop-Process -Id $process.Id -Force -ErrorAction SilentlyContinue
+      }
+      if ($mains.Count -gt 0 -and $children.Count -gt 0) {
+        Start-Sleep -Milliseconds 150
+      }
+      foreach ($process in $children) {
+        Stop-Process -Id $process.Id -Force -ErrorAction SilentlyContinue
+      }
+      if ($hasTaskkill -and ($now - $killStart).TotalSeconds -ge 3) {
+        foreach ($process in @($mains + $children)) {
+          $stillAlive = $false
+          try { $stillAlive = -not $process.HasExited } catch {}
+          if ($stillAlive) {
+            & $taskkill /PID $process.Id /F 2>$null | Out-Null
+          }
+        }
+      }
+    }
     Start-Sleep -Milliseconds 200
   } while ([DateTime]::UtcNow -lt $killDeadline)
 
+  if (@(Get-StarlightAntigravityProcess $AppPath).Count -eq 0) { return }
   throw 'Background Antigravity processes could not be closed. Quit Antigravity from the system tray or Task Manager and retry.'
 }
 

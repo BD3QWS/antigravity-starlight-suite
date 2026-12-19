@@ -106,6 +106,11 @@
   let seen = new WeakSet();
   let lastThemeDark = null;
   let splashActiveCleanup = null;
+  let browserResizeObserver = null;
+  let browserObservedEls = new Set();
+  let lastBrowserCutoutKey = '';
+  let browserCutoutRaf = 0;
+  let browserClickTimer = 0;
 
   const PROTECT_SEL = '.xterm,.integrated-terminal,[role="dialog"],[role="menu"],[role="listbox"],[data-agy-star-ui],[data-testid="model-selector-panel"],.ces-ag-section,.ces-root,.ces-set,#agy-star-splash,#agy-star-splash *';
 
@@ -240,6 +245,20 @@
       /* Base full-window wallpaper canvas */
       html.agy-star-on, html.agy-star-on body {
         background: var(--agy-star-base) !important;
+      }
+      html.agy-star-on[data-agy-star-browser-open],
+      html.agy-star-on[data-agy-star-browser-open] body {
+        background: transparent !important;
+        background-color: transparent !important;
+      }
+      html.agy-star-on #agy-star-wallpaper-v4 {
+        background: var(--agy-star-base);
+      }
+      html.agy-star-on [data-agy-star-browser-hole] {
+        background-color: transparent !important;
+        background-image: none !important;
+        backdrop-filter: none !important;
+        -webkit-backdrop-filter: none !important;
       }
       html.agy-star-on #root, html.agy-star-on #app {
         position: relative !important;
@@ -521,7 +540,6 @@
         border-color: rgba(186, 160, 250, 0.22) !important;
       }
       html.agy-star-on[data-agy-star-auto-ink="to-light"] :is(textarea, input, [contenteditable="true"]) {
-        color: #f5f0ff !important;
         caret-color: #d4beff !important;
       }
       html.agy-star-on[data-agy-star-auto-ink="to-light"] :is(textarea, input)::placeholder {
@@ -559,7 +577,6 @@
         color: #544978 !important;
       }
       html.agy-star-on[data-agy-star-auto-ink="to-dark"] :is(textarea, input, [contenteditable="true"]) {
-        color: #1f1936 !important;
         caret-color: #7c56e0 !important;
       }
       html.agy-star-on[data-agy-star-auto-ink="to-dark"] :is(textarea, input)::placeholder {
@@ -825,14 +842,16 @@
     const darkOnLight = isDark && !visualDark;
 
     html.removeAttribute('data-agy-star-mismatch');
-    if (lightOnDark) {
-      html.setAttribute('data-agy-star-auto-ink', 'to-light');
-    } else if (darkOnLight) {
-      html.setAttribute('data-agy-star-auto-ink', 'to-dark');
+    const prevAutoInk = html.getAttribute('data-agy-star-auto-ink') || '';
+    const nextAutoInk = lightOnDark ? 'to-light' : (darkOnLight ? 'to-dark' : '');
+    if (nextAutoInk) {
+      html.setAttribute('data-agy-star-auto-ink', nextAutoInk);
     } else {
       html.removeAttribute('data-agy-star-auto-ink');
       syncShadowPlugins(null);
-      // Clear any previously tagged ink overrides when returning to matched theme (include body portals!)
+    }
+    if (prevAutoInk !== nextAutoInk) {
+      // Clear any previously tagged ink overrides whenever auto-ink mode transitions (include body portals!)
       const cleanRoot = document.body || root;
       if (cleanRoot) {
         for (const el of cleanRoot.querySelectorAll('[data-agy-star-ink], [data-agy-star-darkcard], [data-agy-star-darkcard-sub]')) {
@@ -1062,6 +1081,10 @@
       }
     }
 
+    // 2.5. Detect built-in browser viewports (native Electron WebContentsView behind renderer)
+    //      and punch a transparent cutout through html/body + #agy-star-wallpaper-v4.
+    const browserInfo = syncBrowserCutout();
+
     // 3. Detect right auxiliary / diff / artifact pane reliably & make it a ~70% transparent frosted pane!
     // Find any panel starting on the right half (or right of chat column) containing diff/code/artifact content
     const rightAnchors = [];
@@ -1069,6 +1092,8 @@
       if (el.closest(PROTECT_SEL) || el.closest('.bg-sidebar, aside, nav, [role="navigation"]')) continue;
       if (el.querySelector('.surface-composer, [aria-label="Agent response"], [aria-label="智能体回复"]')) continue;
       if (el.closest('[aria-label="Agent response"], [aria-label="智能体回复"], .surface-composer')) continue;
+      if (el.matches('[data-agy-star-browser-hole], [data-agy-star-browser-pane]') || el.closest('[data-agy-star-browser-hole], [data-agy-star-browser-pane]') || el.querySelector('[data-agy-star-browser-hole], [data-agy-star-browser-pane]')) continue;
+      if (browserInfo.panes.some((p) => p === el || el.contains(p) || p.contains(el))) continue;
       const cs = getComputedStyle(el);
       if (cs.position === 'fixed') continue;
       const z = Number(cs.zIndex);
@@ -1244,62 +1269,165 @@
         }
       }
 
-      const findOpaqueBgLum = (node) => {
-        let cur = node;
-        for (let d = 0; cur && cur !== document.body && d < 14; d++, cur = cur.parentElement) {
-          const bg = parseRgba(getComputedStyle(cur).backgroundColor);
-          if (bg && bg.a >= 0.72) {
-            return bg.r * 0.299 + bg.g * 0.587 + bg.b * 0.114;
-          }
-        }
-        return null;
-      };
-
+      const pointCache = new Map();
       for (const scope of scanScopes) {
-        const inkNodes = scope.querySelectorAll('h1, h2, h3, h4, h5, h6, p, li, blockquote, span, a, label, button, div, time, strong, em, svg');
+        const inkNodes = scope.querySelectorAll('h1, h2, h3, h4, h5, h6, p, li, blockquote, span, a, label, button, div, time, strong, em, svg, input, textarea, [contenteditable="true"]');
         for (const el of inkNodes) {
-          if (el.hasAttribute('data-agy-star-ink')) continue;
-          if (el.shadowRoot || el.id === 'acm-cdp-composer-host' || el.id === 'acm-cdp-topbar-host') continue;
-          if (el.closest('[data-agy-star-ui], #agy-star-splash, #acm-cdp-composer-host, #acm-cdp-topbar-host, .xterm, .integrated-terminal, .monaco-editor, .cm-editor')) continue;
-          const cs = getComputedStyle(el);
-          // Skip colored primary submit buttons (e.g., blue Send/Submit/Open Panel button)
-          const bgc = parseRgba(cs.backgroundColor);
-          if (bgc && bgc.a >= 0.55) {
-            const bgSpread = Math.max(bgc.r, bgc.g, bgc.b) - Math.min(bgc.r, bgc.g, bgc.b);
-            if (bgSpread > 40) continue;
-          }
+          syncElementAutoInk(el, autoInkMode, pointCache);
+        }
+      }
+    }
+  }
 
-          // Handle gradient shimmer status text (e.g. live focus progress line using background-clip: text!)
-          const isClippedText = cs.webkitBackgroundClip === 'text' || cs.backgroundClip === 'text';
-          if (autoInkMode === 'to-light' && isClippedText) {
-            saved.push([el, 'data-agy-star-ink', null]);
-            el.setAttribute('data-agy-star-ink', 'shimmer');
+  function hasDirectText(el) {
+    for (let n = el.firstChild; n; n = n.nextSibling) {
+      if (n.nodeType === 3 && n.nodeValue && n.nodeValue.trim().length > 0) return true;
+    }
+    return false;
+  }
+
+  function findOpaqueBgLum(node, pointCache) {
+    let accR = 0, accG = 0, accB = 0, accA = 0;
+    let cur = node;
+    for (let d = 0; cur && cur !== document.body && cur !== document.documentElement && d < 64; d++, cur = cur.parentElement) {
+      const bg = parseRgba(getComputedStyle(cur).backgroundColor);
+      if (bg && bg.a > 0.02) {
+        const w = bg.a * (1 - accA);
+        accR += bg.r * w;
+        accG += bg.g * w;
+        accB += bg.b * w;
+        accA += w;
+        if (accA >= 0.62) {
+          return (accR * 0.299 + accG * 0.587 + accB * 0.114) / accA;
+        }
+      }
+    }
+    if (accA < 0.62 && typeof document.elementsFromPoint === 'function') {
+      const r = node.getBoundingClientRect();
+      if (r.width > 0 && r.height > 0 && r.right > 0 && r.bottom > 0 &&
+          r.left < (window.innerWidth || 0) && r.top < (window.innerHeight || 0)) {
+        const cx = Math.max(0, Math.min((window.innerWidth || 1) - 1, r.left + r.width / 2));
+        const cy = Math.max(0, Math.min((window.innerHeight || 1) - 1, r.top + r.height / 2));
+        let hits;
+        if (pointCache) {
+          const key = `${Math.round(cx / 24)},${Math.round(cy / 24)}`;
+          hits = pointCache.get(key);
+          if (!hits) {
+            hits = document.elementsFromPoint(cx, cy);
+            pointCache.set(key, hits);
+          }
+        } else {
+          hits = document.elementsFromPoint(cx, cy);
+        }
+        let passedNode = false;
+        for (const hit of hits) {
+          if (hit === document.body || hit === document.documentElement || hit.id === 'agy-star-wallpaper-v4' || hit.hasAttribute?.('data-agy-star-ui')) break;
+          if (hit === node) {
+            passedNode = true;
             continue;
           }
-
-          const cc = parseRgba(cs.color);
-          if (!cc) continue;
-          const spread = Math.max(cc.r, cc.g, cc.b) - Math.min(cc.r, cc.g, cc.b);
-          if (spread > 38) continue; // Preserve chromatic text (+108 green, -18 red, blue links, etc.)
-          const lum = cc.r * 0.299 + cc.g * 0.587 + cc.b * 0.114;
-
-          if (autoInkMode === 'to-light' && lum < 165) {
-            // Hard guard: NEVER turn text white if it still sits on an un-darkened bright white card!
-            const effBgLum = findOpaqueBgLum(el);
-            if (effBgLum !== null && effBgLum > 180) continue;
-            const kind = lum < 92 ? 'primary' : 'muted';
-            saved.push([el, 'data-agy-star-ink', null]);
-            el.setAttribute('data-agy-star-ink', kind);
-          } else if (autoInkMode === 'to-dark' && lum > 155) {
-            const effBgLum = findOpaqueBgLum(el);
-            if (effBgLum !== null && effBgLum < 80) continue;
-            const kind = lum > 205 ? 'primary' : 'muted';
-            saved.push([el, 'data-agy-star-ink', null]);
-            el.setAttribute('data-agy-star-ink', kind);
+          if (node.contains(hit)) continue;
+          if (!passedNode && !hit.contains(node)) continue;
+          if (hit.contains(node)) continue;
+          const bg = parseRgba(getComputedStyle(hit).backgroundColor);
+          if (bg && bg.a > 0.02) {
+            const w = bg.a * (1 - accA);
+            accR += bg.r * w;
+            accG += bg.g * w;
+            accB += bg.b * w;
+            accA += w;
+            if (accA >= 0.62) {
+              return (accR * 0.299 + accG * 0.587 + accB * 0.114) / accA;
+            }
           }
         }
       }
     }
+    return null;
+  }
+
+  function syncElementAutoInk(el, autoInkMode, pointCache) {
+    if (!el || !el.isConnected) return;
+    if (autoInkMode !== 'to-light' && autoInkMode !== 'to-dark') return;
+    if (el.shadowRoot || el.id === 'acm-cdp-composer-host' || el.id === 'acm-cdp-topbar-host') return;
+    if (el.closest('[data-agy-star-ui], #agy-star-splash, #acm-cdp-composer-host, #acm-cdp-topbar-host, .xterm, .integrated-terminal, .monaco-editor, .cm-editor')) return;
+
+    const isTextlessDiv = (el.tagName === 'DIV' && !el.isContentEditable && !hasDirectText(el));
+    if (el.hasAttribute('data-agy-star-ink')) {
+      const curKind = el.getAttribute('data-agy-star-ink');
+      if (isTextlessDiv && curKind !== 'shimmer') {
+        el.removeAttribute('data-agy-star-ink');
+        return;
+      }
+      const effBgLum = findOpaqueBgLum(el, pointCache);
+      if ((autoInkMode === 'to-dark' && effBgLum !== null && effBgLum < 95) ||
+          (autoInkMode === 'to-light' && effBgLum !== null && effBgLum > 175)) {
+        el.removeAttribute('data-agy-star-ink');
+      }
+      return;
+    }
+
+    const cs = getComputedStyle(el);
+    // Skip colored primary submit buttons (e.g., blue Send/Submit/Open Panel button)
+    const bgc = parseRgba(cs.backgroundColor);
+    if (bgc && bgc.a >= 0.55) {
+      const bgSpread = Math.max(bgc.r, bgc.g, bgc.b) - Math.min(bgc.r, bgc.g, bgc.b);
+      if (bgSpread > 40) return;
+    }
+
+    // Handle gradient shimmer status text (e.g. live focus progress line using background-clip: text!)
+    const isClippedText = cs.webkitBackgroundClip === 'text' || cs.backgroundClip === 'text';
+    if (autoInkMode === 'to-light' && isClippedText) {
+      saved.push([el, 'data-agy-star-ink', null]);
+      el.setAttribute('data-agy-star-ink', 'shimmer');
+      return;
+    }
+
+    // NEVER tag non-editable layout wrapper <div>s without direct text (prevents dark ink cascading into opaque panels)
+    if (isTextlessDiv) return;
+
+    const cc = parseRgba(cs.color);
+    if (!cc || cc.a < 0.15) return; // Skip intentionally transparent inputs (e.g. browser omnibox overlay)
+    const spread = Math.max(cc.r, cc.g, cc.b) - Math.min(cc.r, cc.g, cc.b);
+    if (spread > 38) return; // Preserve chromatic text (+108 green, -18 red, blue links, etc.)
+    const lum = cc.r * 0.299 + cc.g * 0.587 + cc.b * 0.114;
+
+    if (autoInkMode === 'to-light' && lum < 165) {
+      // Hard guard: NEVER turn text white if it still sits on an un-darkened bright white card!
+      const effBgLum = findOpaqueBgLum(el, pointCache);
+      if (effBgLum !== null && effBgLum > 175) return;
+      const kind = lum < 92 ? 'primary' : 'muted';
+      saved.push([el, 'data-agy-star-ink', null]);
+      el.setAttribute('data-agy-star-ink', kind);
+    } else if (autoInkMode === 'to-dark' && lum > 155) {
+      const effBgLum = findOpaqueBgLum(el, pointCache);
+      if (effBgLum !== null && effBgLum < 95) return;
+      const kind = lum > 205 ? 'primary' : 'muted';
+      saved.push([el, 'data-agy-star-ink', null]);
+      el.setAttribute('data-agy-star-ink', kind);
+    }
+  }
+
+  function onEditableFocusIn(e) {
+    const el = e.target;
+    if (!el || el.nodeType !== 1) return;
+    if (!(el.matches('input, textarea') || el.isContentEditable)) return;
+    const mode = document.documentElement.getAttribute('data-agy-star-auto-ink');
+    if (mode !== 'to-light' && mode !== 'to-dark') return;
+    syncElementAutoInk(el, mode);
+    requestAnimationFrame(() => syncElementAutoInk(el, mode));
+  }
+
+  function onEditableFocusOut(e) {
+    const el = e.target;
+    if (!el || el.nodeType !== 1) return;
+    if (!(el.matches('input, textarea') || el.isContentEditable)) return;
+    const mode = document.documentElement.getAttribute('data-agy-star-auto-ink');
+    if (mode !== 'to-light' && mode !== 'to-dark') return;
+    if (el.hasAttribute('data-agy-star-ink')) {
+      el.removeAttribute('data-agy-star-ink');
+    }
+    requestAnimationFrame(() => syncElementAutoInk(el, mode));
   }
 
   function scheduleScan() {
@@ -1308,6 +1436,363 @@
       scan();
       applySlogan();
     }, 160);
+  }
+
+  function isVisibleRect(r) {
+    return r && r.width > 0 && r.height > 0 && r.right > 0 && r.bottom > 0 &&
+      r.left < (window.innerWidth || 0) && r.top < (window.innerHeight || 0);
+  }
+
+  function detectBrowserHoles() {
+    if (!root) return { holes: [], panes: [], holeEls: [] };
+    const raw = [];
+    const seenBars = new Set();
+    const allPanes = new Set();
+    const allHoleEls = new Set();
+    const excludeSel = '[data-agy-star-ui], [data-agy-star-sidebar], .surface-composer, [role="dialog"], [role="menu"], [role="listbox"]';
+
+    const pushHoleForRect = (el, pane, bar, rect) => {
+      if (!isVisibleRect(rect)) return;
+      const vw = window.innerWidth || 0;
+      const vh = window.innerHeight || 0;
+      const clamped = {
+        left: Math.max(0, Math.min(vw, rect.left)),
+        top: Math.max(0, Math.min(vh, rect.top)),
+        right: Math.max(0, Math.min(vw, rect.right)),
+        bottom: Math.max(0, Math.min(vh, rect.bottom))
+      };
+      if (clamped.right - clamped.left < 160 || clamped.bottom - clamped.top < 120) return;
+      const effPane = pane || el;
+      if (effPane) allPanes.add(effPane);
+      if (el) allHoleEls.add(el);
+      raw.push({ el, pane: effPane, bar: bar || null, rect: clamped });
+    };
+
+    // Detector 1: Explicit webview or browser viewport testid elements
+    const explicitViews = root.querySelectorAll(
+      'webview, [data-testid*="browser-view" i], [data-testid*="browser-viewport" i], [data-testid*="browser-content" i], [data-testid*="webview-container" i]'
+    );
+    for (const el of explicitViews) {
+      if (el.closest(excludeSel)) continue;
+      const r = el.getBoundingClientRect();
+      if (r.width >= 160 && r.height >= 120) {
+        pushHoleForRect(el, el.parentElement || el, null, r);
+      }
+    }
+
+    const inspectToolbarBar = (bar) => {
+      if (!bar || seenBars.has(bar) || bar.closest(excludeSel)) return;
+      if (bar.matches('[data-agy-star-topbar], [role="tablist"], [aria-label="File Viewer header"]') || bar.closest('[data-agy-star-topbar], [role="tablist"], [aria-label="File Viewer header"]')) return;
+      const barRect = bar.getBoundingClientRect();
+      if (barRect.top < 20 || barRect.height < 24 || barRect.height > 64 || barRect.width < 180) return;
+      seenBars.add(bar);
+
+      let pane = bar.parentElement;
+      for (let d = 0; pane && d < 8; d++) {
+        if (pane.matches('#root, #app, body')) { pane = null; break; }
+        const pr = pane.getBoundingClientRect();
+        if (pr.height >= barRect.height + 100 && pr.width >= 160) break;
+        pane = pane.parentElement;
+      }
+      if (!pane || pane.matches('[data-agy-star-sidebar]') || pane.querySelector('.surface-composer, [aria-label="Agent response"], [aria-label="智能体回复"]')) return;
+      const paneRect = pane.getBoundingClientRect();
+      if (paneRect.width < 160 || paneRect.height < barRect.height + 100) return;
+
+      // Prefer outermost largest viewport container inside pane below the toolbar
+      let holeEl = null;
+      let holeRect = null;
+      let bestArea = 0;
+      const minW = Math.max(160, barRect.width - 32);
+      for (const child of pane.querySelectorAll('div, section, main, webview')) {
+        if (child === bar || child.contains(bar) || bar.contains(child)) continue;
+        if (child.closest('[data-agy-star-ui], [role="menu"], [role="dialog"], [role="tooltip"]')) continue;
+        const cr = child.getBoundingClientRect();
+        if (cr.top < barRect.bottom - 4 || cr.height < 100 || cr.width < minW) continue;
+        const area = cr.width * cr.height;
+        if (area > bestArea + 1) {
+          bestArea = area;
+          holeEl = child;
+          holeRect = {
+            left: cr.left,
+            top: Math.max(cr.top, barRect.bottom),
+            right: cr.right,
+            bottom: cr.bottom
+          };
+        }
+      }
+      if (!holeRect) {
+        holeEl = pane;
+        holeRect = {
+          left: paneRect.left,
+          top: barRect.bottom,
+          right: paneRect.right,
+          bottom: paneRect.bottom
+        };
+      }
+      pushHoleForRect(holeEl, pane, bar, holeRect);
+    };
+
+    const urlTextRe = /(?:(?:https?|file|about|chrome):\/\/?|localhost(?::\d+)?|(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}(?::\d+)?(?:\/|\b)|\b(?:\d{1,3}\.){3}\d{1,3}(?::\d+)?(?:\/|\b))/i;
+    const urlValRe = /^(?:(?:https?|file|about|chrome|data):\/\/?|localhost(?::\d+)?|(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}(?::\d+)?(?:[/?#]|$)|(?:\d{1,3}\.){3}\d{1,3}(?::\d+)?(?:[/?#]|$))/i;
+
+    // Detector 2: Browser navigation toolbar (EN + zh-CN Back/Forward/Refresh/Reload/Stop across aria-label/title/data-tooltip-content)
+    const navButtons = root.querySelectorAll(
+      'button[aria-label*="Back" i], button[aria-label*="Forward" i], button[aria-label*="Refresh" i], button[aria-label*="Reload" i], button[aria-label*="Stop" i], button[aria-label*="后退"], button[aria-label*="返回"], button[aria-label*="前进"], button[aria-label*="刷新"], button[aria-label*="重新加载"], button[aria-label*="停止"], button[title*="Back" i], button[title*="Forward" i], button[title*="Refresh" i], button[title*="Reload" i], button[title*="Stop" i], button[title*="后退"], button[title*="返回"], button[title*="前进"], button[title*="刷新"], button[title*="重新加载"], button[title*="停止"], button[data-tooltip-content*="Back" i], button[data-tooltip-content*="Forward" i], button[data-tooltip-content*="Refresh" i], button[data-tooltip-content*="Reload" i], button[data-tooltip-content*="Stop" i], button[data-tooltip-content*="后退"], button[data-tooltip-content*="返回"], button[data-tooltip-content*="前进"], button[data-tooltip-content*="刷新"], button[data-tooltip-content*="重新加载"], button[data-tooltip-content*="停止"]'
+    );
+    const refreshRe = /refresh|reload|stop|刷新|重新加载|停止/i;
+    const backFwdRe = /back|forward|后退|返回|前进/i;
+    for (const btn of navButtons) {
+      if (btn.closest(excludeSel)) continue;
+      let cur = btn.parentElement;
+      for (let d = 0; cur && d < 8; d++, cur = cur.parentElement) {
+        if (cur.matches('#root, #app, body')) break;
+        const cr = cur.getBoundingClientRect();
+        if (cr.height > 64) break;
+        if (cr.top < 20 || cr.height < 24 || cr.width < 180) continue;
+        if (seenBars.has(cur)) break;
+        const btns = cur.querySelectorAll('button');
+        let hasRefresh = false;
+        let hasBackFwd = false;
+        for (const b of btns) {
+          const hint = `${b.getAttribute('aria-label') || ''} ${b.getAttribute('title') || ''} ${b.getAttribute('data-tooltip-content') || ''}`;
+          if (refreshRe.test(hint)) hasRefresh = true;
+          if (backFwdRe.test(hint)) hasBackFwd = true;
+        }
+        const hasUrlInput = Boolean(cur.querySelector('input, [role="textbox"]'));
+        const hasUrlText = btns.length >= 2 && urlTextRe.test(cur.textContent || '');
+        if ((hasRefresh && hasBackFwd) || hasUrlInput || hasUrlText) {
+          inspectToolbarBar(cur);
+          break;
+        }
+      }
+    }
+
+    // Detector 3: URL <input> / [role="textbox"] fallback (handles bare hostnames like zh.postal.wiki/...)
+    const urlHintRe = /(url|address|omnibox|search or enter|网址|地址|链接|搜索或输入)/i;
+    for (const inp of root.querySelectorAll('input, [role="textbox"]')) {
+      if (inp.closest(excludeSel) || inp.closest('[data-agy-star-topbar], [aria-label="File Viewer header"]')) continue;
+      const ir = inp.getBoundingClientRect();
+      if (ir.top < 20 || ir.top > 160 || ir.width < 60) continue;
+      const hint = `${inp.getAttribute('aria-label') || ''} ${inp.getAttribute('placeholder') || ''} ${inp.getAttribute('data-testid') || ''} ${inp.getAttribute('title') || ''}`;
+      const rawVal = ((typeof inp.value === 'string' ? inp.value : inp.textContent) || '').trim();
+      let isUrlBar = urlHintRe.test(hint) || urlValRe.test(rawVal);
+      let cur = inp.parentElement;
+      for (let d = 0; cur && d < 8; d++, cur = cur.parentElement) {
+        if (cur.matches('#root, #app, body')) break;
+        const cr = cur.getBoundingClientRect();
+        if (cr.height > 64) break;
+        if (cr.top < 20 || cr.height < 24 || cr.width < 180) continue;
+        const btnCount = cur.querySelectorAll('button').length;
+        if (!isUrlBar && btnCount >= 3 && urlTextRe.test(cur.textContent || '')) {
+          isUrlBar = true;
+        }
+        if (isUrlBar && btnCount >= 2) {
+          inspectToolbarBar(cur);
+          break;
+        }
+      }
+    }
+
+    // Detector 4: Structural browser toolbar fallback (works even with hover-only Radix tooltips & bare domain URLs)
+    if (raw.length === 0) {
+      for (const el of root.querySelectorAll('div, header, nav')) {
+        if (seenBars.has(el) || el.closest(excludeSel)) continue;
+        if (el.matches('[data-agy-star-topbar], [role="tablist"], [aria-label="File Viewer header"]') || el.closest('[data-agy-star-topbar], [role="tablist"], [aria-label="File Viewer header"]')) continue;
+        const r = el.getBoundingClientRect();
+        if (r.top < 20 || r.top > 120 || r.height < 28 || r.height > 64 || r.width < 240) continue;
+        const btnCount = el.querySelectorAll('button').length;
+        if (btnCount < 4) continue;
+        const hasInput = Boolean(el.querySelector('input, [role="textbox"]'));
+        const hasDomain = urlTextRe.test(el.textContent || '');
+        if (!hasInput && !hasDomain) continue;
+        let pane = el.parentElement;
+        for (let d = 0; pane && d < 8; d++) {
+          if (pane.matches('#root, #app, body')) { pane = null; break; }
+          const pr = pane.getBoundingClientRect();
+          if (pr.height >= r.height + 100 && pr.width >= 160) break;
+          pane = pane.parentElement;
+        }
+        if (pane) {
+          let hasVisibleEditor = false;
+          for (const ed of pane.querySelectorAll('.monaco-editor, .cm-editor, .xterm')) {
+            if (isVisibleRect(ed.getBoundingClientRect())) {
+              hasVisibleEditor = true;
+              break;
+            }
+          }
+          if (hasVisibleEditor) continue;
+        }
+        inspectToolbarBar(el);
+      }
+    }
+
+    // Deduplicate overlapping rects (critical for evenodd clip-path so two holes never cancel out!)
+    const unique = [];
+    for (const item of raw) {
+      const r = item.rect;
+      const area = Math.max(0, r.right - r.left) * Math.max(0, r.bottom - r.top);
+      const dupIdx = unique.findIndex((u) => {
+        const ix = Math.max(0, Math.min(r.right, u.rect.right) - Math.max(r.left, u.rect.left));
+        const iy = Math.max(0, Math.min(r.bottom, u.rect.bottom) - Math.max(r.top, u.rect.top));
+        const uArea = Math.max(0, u.rect.right - u.rect.left) * Math.max(0, u.rect.bottom - u.rect.top);
+        return ix * iy >= 0.35 * Math.min(area, uArea);
+      });
+      if (dupIdx === -1) {
+        unique.push(item);
+      } else if ((item.bar && !unique[dupIdx].bar) || (Boolean(item.bar) === Boolean(unique[dupIdx].bar))) {
+        unique[dupIdx] = item;
+      }
+    }
+    return { holes: unique, panes: [...allPanes], holeEls: [...allHoleEls] };
+  }
+
+  function buildBrowserCutoutPath(rects) {
+    const vw = Math.ceil(Math.max(window.innerWidth || 0, document.documentElement.clientWidth || 0));
+    const vh = Math.ceil(Math.max(window.innerHeight || 0, document.documentElement.clientHeight || 0));
+    if (vw <= 0 || vh <= 0 || !Array.isArray(rects) || rects.length === 0) return '';
+    const subpaths = [];
+    for (const r of rects) {
+      const l = Math.max(0, Math.min(vw, Math.round(r.left)));
+      const t = Math.max(0, Math.min(vh, Math.round(r.top)));
+      const ri = Math.max(0, Math.min(vw, Math.round(r.right)));
+      const b = Math.max(0, Math.min(vh, Math.round(r.bottom)));
+      if (ri - l >= 4 && b - t >= 4) {
+        subpaths.push(`M${l} ${t} H${ri} V${b} H${l} Z`);
+      }
+    }
+    if (subpaths.length === 0) return '';
+    return `path(evenodd, "M0 0 H${vw} V${vh} H0 Z ${subpaths.join(' ')}")`;
+  }
+
+  function onUiClickSyncBrowser(e) {
+    if (!active || !getActiveWallpaper()) return;
+    if (e.target?.closest?.('[data-agy-star-ui]')) return;
+    scheduleBrowserCutout();
+    clearTimeout(browserClickTimer);
+    browserClickTimer = setTimeout(scheduleBrowserCutout, 160);
+  }
+
+  function scheduleBrowserCutout() {
+    if (browserCutoutRaf) return;
+    browserCutoutRaf = requestAnimationFrame(() => {
+      browserCutoutRaf = 0;
+      syncBrowserCutout(undefined, true);
+    });
+  }
+
+  function syncBrowserCutout(resultArg, fromObserver = false) {
+    const empty = { holes: [], panes: [], holeEls: [] };
+    const clearCutout = () => {
+      document.documentElement.removeAttribute('data-agy-star-browser-open');
+      if (layer) {
+        layer.style.clipPath = '';
+        layer.style.webkitClipPath = '';
+      }
+      if (cinemaFadeEl && cinemaFadeEl.isConnected) {
+        cinemaFadeEl.style.clipPath = '';
+        cinemaFadeEl.style.webkitClipPath = '';
+      }
+      for (const el of document.querySelectorAll('[data-agy-star-browser-hole]')) {
+        el.removeAttribute('data-agy-star-browser-hole');
+      }
+      for (const el of document.querySelectorAll('[data-agy-star-browser-pane]')) {
+        el.removeAttribute('data-agy-star-browser-pane');
+      }
+      browserResizeObserver?.disconnect();
+      browserObservedEls.clear();
+      lastBrowserCutoutKey = '';
+    };
+
+    if (!active || !layer || layer.style.display === 'none' || !getActiveWallpaper()) {
+      clearCutout();
+      return empty;
+    }
+
+    let info;
+    if (Array.isArray(resultArg)) {
+      info = {
+        holes: resultArg,
+        panes: resultArg.map((h) => h.pane).filter(Boolean),
+        holeEls: resultArg.map((h) => h.el).filter(Boolean)
+      };
+    } else if (resultArg && Array.isArray(resultArg.holes)) {
+      info = resultArg;
+    } else {
+      info = detectBrowserHoles();
+    }
+
+    const { holes, panes, holeEls } = info;
+    const activeHoleEls = new Set(holeEls.filter(Boolean));
+    const activePanes = new Set(panes.filter(Boolean));
+    for (const el of document.querySelectorAll('[data-agy-star-browser-hole]')) {
+      if (!activeHoleEls.has(el)) el.removeAttribute('data-agy-star-browser-hole');
+    }
+    for (const el of activeHoleEls) {
+      if (!el.hasAttribute('data-agy-star-browser-hole')) el.setAttribute('data-agy-star-browser-hole', '1');
+    }
+    for (const el of document.querySelectorAll('[data-agy-star-browser-pane]')) {
+      if (!activePanes.has(el)) el.removeAttribute('data-agy-star-browser-pane');
+    }
+    for (const el of activePanes) {
+      if (!el.hasAttribute('data-agy-star-browser-pane')) el.setAttribute('data-agy-star-browser-pane', '1');
+    }
+
+    if (holes.length === 0) {
+      clearCutout();
+      return empty;
+    }
+
+    document.documentElement.setAttribute('data-agy-star-browser-open', '1');
+    const clipPath = buildBrowserCutoutPath(holes.map((h) => h.rect));
+    if (clipPath !== lastBrowserCutoutKey) {
+      lastBrowserCutoutKey = clipPath;
+      layer.style.clipPath = clipPath;
+      layer.style.webkitClipPath = clipPath;
+      if (cinemaFadeEl && cinemaFadeEl.isConnected) {
+        cinemaFadeEl.style.clipPath = clipPath;
+        cinemaFadeEl.style.webkitClipPath = clipPath;
+      }
+    }
+
+    // Remove frosted right-pane overlay immediately when switching a right-pane tab to Browser
+    let strippedRightPane = false;
+    for (const rp of document.querySelectorAll('[data-agy-star-rightpane]')) {
+      if (panes.some((p) => p === rp || rp.contains(p) || p.contains(rp))) {
+        rp.removeAttribute('data-agy-star-rightpane');
+        strippedRightPane = true;
+      }
+    }
+    if (strippedRightPane && fromObserver) {
+      scheduleScan();
+    }
+
+    if (typeof ResizeObserver !== 'undefined') {
+      if (!browserResizeObserver) {
+        browserResizeObserver = new ResizeObserver(scheduleBrowserCutout);
+      }
+      const nextObserved = new Set();
+      for (const h of holes) {
+        for (const el of [h.el, h.pane, h.bar]) {
+          if (el && el.isConnected) nextObserved.add(el);
+        }
+      }
+      for (const el of panes) {
+        if (el && el.isConnected) nextObserved.add(el);
+      }
+      for (const el of browserObservedEls) {
+        if (!nextObserved.has(el)) {
+          try { browserResizeObserver.unobserve(el); } catch (_) {}
+        }
+      }
+      for (const el of nextObserved) {
+        if (!browserObservedEls.has(el)) {
+          try { browserResizeObserver.observe(el); } catch (_) {}
+        }
+      }
+      browserObservedEls = nextObserved;
+    }
+
+    return info;
   }
 
   function applyWallpaperVisual() {
@@ -1325,6 +1810,7 @@
         delete layer.dataset.wallpaperId;
         delete layer.dataset.tone;
       }
+      syncBrowserCutout([]);
       restoreAllTracked();
       lastThemeDark = null;
       renderSwitcherUI();
@@ -1343,8 +1829,7 @@
         height: '100vh',
         zIndex: '0',
         pointerEvents: 'none',
-        overflow: 'hidden',
-        transition: 'opacity 0.25s ease'
+        overflow: 'hidden'
       });
       wallpaperImage = document.createElement('img');
       wallpaperImage.alt = '';
@@ -1352,7 +1837,7 @@
       wallpaperImage.decoding = 'async';
       Object.assign(wallpaperImage.style, {
         position: 'absolute', inset: '0', width: '100%', height: '100%', maxWidth: 'none',
-        objectFit: 'cover', pointerEvents: 'none'
+        objectFit: 'cover', pointerEvents: 'none', transition: 'opacity 0.25s ease'
       });
       layer.appendChild(wallpaperImage);
       document.body.prepend(layer);
@@ -1365,17 +1850,19 @@
     applyPalette(isDark, wp.tone);
 
     layer.style.display = 'block';
-    layer.style.opacity = String((prefs.opacity / 100).toFixed(2));
+    layer.style.opacity = '1';
     layer.dataset.nativeMotion = String(wp.nativeMotion);
     layer.dataset.wallpaperId = wp.id;
     layer.dataset.tone = wp.tone || 'light';
     const position = `${(wp.x ?? 1) * 100}% ${(wp.y ?? 0.5) * 100}%`;
+    wallpaperImage.style.opacity = String((prefs.opacity / 100).toFixed(2));
     wallpaperImage.style.objectPosition = position;
     wallpaperImage.style.transformOrigin = position;
     wallpaperImage.style.transform = `scale(${wp.zoom ?? 1})`;
     if (wallpaperImage.getAttribute('src') !== wp.dataUri) wallpaperImage.src = wp.dataUri;
 
     scan();
+    scheduleBrowserCutout();
     renderSwitcherUI();
   }
 
@@ -1398,8 +1885,9 @@
     ov.removeAttribute('id');
     ov.setAttribute('aria-hidden', 'true');
     ov.setAttribute('data-agy-star-ui', '1');
+    ov.style.background = 'var(--agy-star-base)';
     ov.style.transition = `opacity ${Math.max(220, durationMs)}ms cubic-bezier(0.22, 1, 0.36, 1)`;
-    ov.style.opacity = layer.style.opacity || String((prefs.opacity / 100).toFixed(2));
+    ov.style.opacity = '1';
     layer.insertAdjacentElement('afterend', ov);
     cinemaFadeEl = ov;
     requestAnimationFrame(() => {
@@ -2907,9 +3395,23 @@
     active = false;
     clearTimeout(scanTimer);
     clearInterval(quotaPollTimer);
+    if (browserCutoutRaf) {
+      cancelAnimationFrame(browserCutoutRaf);
+      browserCutoutRaf = 0;
+    }
+    if (browserClickTimer) {
+      clearTimeout(browserClickTimer);
+      browserClickTimer = 0;
+    }
+    browserResizeObserver?.disconnect();
+    browserObservedEls.clear();
     observer?.disconnect();
     window.removeEventListener('keydown', onKeydown);
+    window.removeEventListener('resize', scheduleBrowserCutout);
     document.removeEventListener('pointerover', onSidebarPointerOver, true);
+    document.removeEventListener('focusin', onEditableFocusIn, true);
+    document.removeEventListener('focusout', onEditableFocusOut, true);
+    document.removeEventListener('click', onUiClickSyncBrowser, true);
     try { splashActiveCleanup?.(true); } catch (_) {}
     layer?.remove();
     styleEl?.remove();
@@ -2919,6 +3421,13 @@
     document.documentElement.removeAttribute('data-agy-star-mode');
     document.documentElement.removeAttribute('data-agy-star-mismatch');
     document.documentElement.removeAttribute('data-agy-star-auto-ink');
+    document.documentElement.removeAttribute('data-agy-star-browser-open');
+    for (const el of document.querySelectorAll('[data-agy-star-browser-hole]')) {
+      el.removeAttribute('data-agy-star-browser-hole');
+    }
+    for (const el of document.querySelectorAll('[data-agy-star-browser-pane]')) {
+      el.removeAttribute('data-agy-star-browser-pane');
+    }
     syncShadowPlugins(null);
     restoreAllTracked();
     delete window[STATE_KEY];
@@ -2947,7 +3456,11 @@
     observer.observe(document.body || root, { childList: true, subtree: true });
     observer.observe(document.documentElement, { attributes: true, attributeFilter: ['class', 'data-theme', 'style'] });
     window.addEventListener('keydown', onKeydown);
+    window.addEventListener('resize', scheduleBrowserCutout);
     document.addEventListener('pointerover', onSidebarPointerOver, true);
+    document.addEventListener('focusin', onEditableFocusIn, true);
+    document.addEventListener('focusout', onEditableFocusOut, true);
+    document.addEventListener('click', onUiClickSyncBrowser, true);
     setTimeout(applySlogan, 600);
     quotaPollTimer = setInterval(applySlogan, 8000);
   }
