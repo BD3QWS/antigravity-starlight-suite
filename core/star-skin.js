@@ -110,6 +110,7 @@
   let browserObservedEls = new Set();
   let lastBrowserCutoutKey = '';
   let browserCutoutRaf = 0;
+  let browserClickTimer = 0;
 
   const PROTECT_SEL = '.xterm,.integrated-terminal,[role="dialog"],[role="menu"],[role="listbox"],[data-agy-star-ui],[data-testid="model-selector-panel"],.ces-ag-section,.ces-root,.ces-set,#agy-star-splash,#agy-star-splash *';
 
@@ -1481,18 +1482,19 @@
 
     const inspectToolbarBar = (bar) => {
       if (!bar || seenBars.has(bar) || bar.closest(excludeSel)) return;
+      if (bar.matches('[data-agy-star-topbar], [role="tablist"], [aria-label="File Viewer header"]') || bar.closest('[data-agy-star-topbar], [role="tablist"], [aria-label="File Viewer header"]')) return;
       const barRect = bar.getBoundingClientRect();
-      if (barRect.top < 24 || barRect.height < 24 || barRect.height > 64 || barRect.width < 180) return;
+      if (barRect.top < 20 || barRect.height < 24 || barRect.height > 64 || barRect.width < 180) return;
       seenBars.add(bar);
 
       let pane = bar.parentElement;
-      for (let d = 0; pane && d < 4; d++) {
+      for (let d = 0; pane && d < 8; d++) {
         if (pane.matches('#root, #app, body')) { pane = null; break; }
         const pr = pane.getBoundingClientRect();
         if (pr.height >= barRect.height + 100 && pr.width >= 160) break;
         pane = pane.parentElement;
       }
-      if (!pane || pane.matches('[data-agy-star-sidebar]') || pane.querySelector('.surface-composer')) return;
+      if (!pane || pane.matches('[data-agy-star-sidebar]') || pane.querySelector('.surface-composer, [aria-label="Agent response"], [aria-label="智能体回复"]')) return;
       const paneRect = pane.getBoundingClientRect();
       if (paneRect.width < 160 || paneRect.height < barRect.height + 100) return;
 
@@ -1530,27 +1532,29 @@
       pushHoleForRect(holeEl, pane, bar, holeRect);
     };
 
-    // Detector 2: Browser navigation toolbar (EN + zh-CN Back/Forward/Refresh/Reload)
+    const urlTextRe = /(?:(?:https?|file|about|chrome):\/\/?|localhost(?::\d+)?|(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}(?::\d+)?(?:\/|\b)|\b(?:\d{1,3}\.){3}\d{1,3}(?::\d+)?(?:\/|\b))/i;
+    const urlValRe = /^(?:(?:https?|file|about|chrome|data):\/\/?|localhost(?::\d+)?|(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}(?::\d+)?(?:[/?#]|$)|(?:\d{1,3}\.){3}\d{1,3}(?::\d+)?(?:[/?#]|$))/i;
+
+    // Detector 2: Browser navigation toolbar (EN + zh-CN Back/Forward/Refresh/Reload/Stop across aria-label/title/data-tooltip-content)
     const navButtons = root.querySelectorAll(
-      'button[aria-label*="Back" i], button[aria-label*="Forward" i], button[aria-label*="Refresh" i], button[aria-label*="Reload" i], button[aria-label*="后退"], button[aria-label*="前进"], button[aria-label*="刷新"], button[title*="Back" i], button[title*="Forward" i], button[title*="Refresh" i], button[title*="Reload" i], button[title*="后退"], button[title*="前进"], button[title*="刷新"]'
+      'button[aria-label*="Back" i], button[aria-label*="Forward" i], button[aria-label*="Refresh" i], button[aria-label*="Reload" i], button[aria-label*="Stop" i], button[aria-label*="后退"], button[aria-label*="返回"], button[aria-label*="前进"], button[aria-label*="刷新"], button[aria-label*="重新加载"], button[aria-label*="停止"], button[title*="Back" i], button[title*="Forward" i], button[title*="Refresh" i], button[title*="Reload" i], button[title*="Stop" i], button[title*="后退"], button[title*="返回"], button[title*="前进"], button[title*="刷新"], button[title*="重新加载"], button[title*="停止"], button[data-tooltip-content*="Back" i], button[data-tooltip-content*="Forward" i], button[data-tooltip-content*="Refresh" i], button[data-tooltip-content*="Reload" i], button[data-tooltip-content*="Stop" i], button[data-tooltip-content*="后退"], button[data-tooltip-content*="返回"], button[data-tooltip-content*="前进"], button[data-tooltip-content*="刷新"], button[data-tooltip-content*="重新加载"], button[data-tooltip-content*="停止"]'
     );
-    const refreshRe = /refresh|reload|刷新/i;
-    const backFwdRe = /back|forward|后退|前进/i;
-    const urlTextRe = /(?:https?:\/\/|localhost(?::\d+)?|www\.[a-z0-9-]+\.[a-z]{2,})/i;
+    const refreshRe = /refresh|reload|stop|刷新|重新加载|停止/i;
+    const backFwdRe = /back|forward|后退|返回|前进/i;
     for (const btn of navButtons) {
       if (btn.closest(excludeSel)) continue;
       let cur = btn.parentElement;
-      for (let d = 0; cur && d < 4; d++, cur = cur.parentElement) {
+      for (let d = 0; cur && d < 8; d++, cur = cur.parentElement) {
         if (cur.matches('#root, #app, body')) break;
         const cr = cur.getBoundingClientRect();
         if (cr.height > 64) break;
-        if (cr.top < 24 || cr.height < 24 || cr.width < 180) continue;
+        if (cr.top < 20 || cr.height < 24 || cr.width < 180) continue;
         if (seenBars.has(cur)) break;
         const btns = cur.querySelectorAll('button');
         let hasRefresh = false;
         let hasBackFwd = false;
         for (const b of btns) {
-          const hint = `${b.getAttribute('aria-label') || ''} ${b.getAttribute('title') || ''}`;
+          const hint = `${b.getAttribute('aria-label') || ''} ${b.getAttribute('title') || ''} ${b.getAttribute('data-tooltip-content') || ''}`;
           if (refreshRe.test(hint)) hasRefresh = true;
           if (backFwdRe.test(hint)) hasBackFwd = true;
         }
@@ -1563,24 +1567,62 @@
       }
     }
 
-    // Detector 3: URL <input> fallback
-    const urlHintRe = /(url|address|网址|地址)/i;
-    const urlValRe = /^((https?|file):\/\/|localhost(?::\d+)?|www\.[a-z0-9-]+\.)/i;
-    for (const inp of root.querySelectorAll('input')) {
-      if (inp.closest(excludeSel)) continue;
+    // Detector 3: URL <input> / [role="textbox"] fallback (handles bare hostnames like zh.postal.wiki/...)
+    const urlHintRe = /(url|address|omnibox|search or enter|网址|地址|链接|搜索或输入)/i;
+    for (const inp of root.querySelectorAll('input, [role="textbox"]')) {
+      if (inp.closest(excludeSel) || inp.closest('[data-agy-star-topbar], [aria-label="File Viewer header"]')) continue;
       const ir = inp.getBoundingClientRect();
-      if (ir.top < 24 || ir.top > 160 || ir.width < 80) continue;
-      const hint = `${inp.getAttribute('aria-label') || ''} ${inp.getAttribute('placeholder') || ''} ${inp.getAttribute('data-testid') || ''}`;
-      if (!urlHintRe.test(hint) && !urlValRe.test((inp.value || '').trim())) continue;
+      if (ir.top < 20 || ir.top > 160 || ir.width < 60) continue;
+      const hint = `${inp.getAttribute('aria-label') || ''} ${inp.getAttribute('placeholder') || ''} ${inp.getAttribute('data-testid') || ''} ${inp.getAttribute('title') || ''}`;
+      const rawVal = ((typeof inp.value === 'string' ? inp.value : inp.textContent) || '').trim();
+      let isUrlBar = urlHintRe.test(hint) || urlValRe.test(rawVal);
       let cur = inp.parentElement;
-      for (let d = 0; cur && d < 4; d++, cur = cur.parentElement) {
+      for (let d = 0; cur && d < 8; d++, cur = cur.parentElement) {
         if (cur.matches('#root, #app, body')) break;
         const cr = cur.getBoundingClientRect();
         if (cr.height > 64) break;
-        if (cr.height >= 24 && cr.width >= 180 && cur.querySelectorAll('button').length >= 2) {
+        if (cr.top < 20 || cr.height < 24 || cr.width < 180) continue;
+        const btnCount = cur.querySelectorAll('button').length;
+        if (!isUrlBar && btnCount >= 3 && urlTextRe.test(cur.textContent || '')) {
+          isUrlBar = true;
+        }
+        if (isUrlBar && btnCount >= 2) {
           inspectToolbarBar(cur);
           break;
         }
+      }
+    }
+
+    // Detector 4: Structural browser toolbar fallback (works even with hover-only Radix tooltips & bare domain URLs)
+    if (raw.length === 0) {
+      for (const el of root.querySelectorAll('div, header, nav')) {
+        if (seenBars.has(el) || el.closest(excludeSel)) continue;
+        if (el.matches('[data-agy-star-topbar], [role="tablist"], [aria-label="File Viewer header"]') || el.closest('[data-agy-star-topbar], [role="tablist"], [aria-label="File Viewer header"]')) continue;
+        const r = el.getBoundingClientRect();
+        if (r.top < 20 || r.top > 120 || r.height < 28 || r.height > 64 || r.width < 240) continue;
+        const btnCount = el.querySelectorAll('button').length;
+        if (btnCount < 4) continue;
+        const hasInput = Boolean(el.querySelector('input, [role="textbox"]'));
+        const hasDomain = urlTextRe.test(el.textContent || '');
+        if (!hasInput && !hasDomain) continue;
+        let pane = el.parentElement;
+        for (let d = 0; pane && d < 8; d++) {
+          if (pane.matches('#root, #app, body')) { pane = null; break; }
+          const pr = pane.getBoundingClientRect();
+          if (pr.height >= r.height + 100 && pr.width >= 160) break;
+          pane = pane.parentElement;
+        }
+        if (pane) {
+          let hasVisibleEditor = false;
+          for (const ed of pane.querySelectorAll('.monaco-editor, .cm-editor, .xterm')) {
+            if (isVisibleRect(ed.getBoundingClientRect())) {
+              hasVisibleEditor = true;
+              break;
+            }
+          }
+          if (hasVisibleEditor) continue;
+        }
+        inspectToolbarBar(el);
       }
     }
 
@@ -1620,6 +1662,14 @@
     }
     if (subpaths.length === 0) return '';
     return `path(evenodd, "M0 0 H${vw} V${vh} H0 Z ${subpaths.join(' ')}")`;
+  }
+
+  function onUiClickSyncBrowser(e) {
+    if (!active || !getActiveWallpaper()) return;
+    if (e.target?.closest?.('[data-agy-star-ui]')) return;
+    scheduleBrowserCutout();
+    clearTimeout(browserClickTimer);
+    browserClickTimer = setTimeout(scheduleBrowserCutout, 160);
   }
 
   function scheduleBrowserCutout() {
@@ -1812,6 +1862,7 @@
     if (wallpaperImage.getAttribute('src') !== wp.dataUri) wallpaperImage.src = wp.dataUri;
 
     scan();
+    scheduleBrowserCutout();
     renderSwitcherUI();
   }
 
@@ -3348,6 +3399,10 @@
       cancelAnimationFrame(browserCutoutRaf);
       browserCutoutRaf = 0;
     }
+    if (browserClickTimer) {
+      clearTimeout(browserClickTimer);
+      browserClickTimer = 0;
+    }
     browserResizeObserver?.disconnect();
     browserObservedEls.clear();
     observer?.disconnect();
@@ -3356,6 +3411,7 @@
     document.removeEventListener('pointerover', onSidebarPointerOver, true);
     document.removeEventListener('focusin', onEditableFocusIn, true);
     document.removeEventListener('focusout', onEditableFocusOut, true);
+    document.removeEventListener('click', onUiClickSyncBrowser, true);
     try { splashActiveCleanup?.(true); } catch (_) {}
     layer?.remove();
     styleEl?.remove();
@@ -3404,6 +3460,7 @@
     document.addEventListener('pointerover', onSidebarPointerOver, true);
     document.addEventListener('focusin', onEditableFocusIn, true);
     document.addEventListener('focusout', onEditableFocusOut, true);
+    document.addEventListener('click', onUiClickSyncBrowser, true);
     setTimeout(applySlogan, 600);
     quotaPollTimer = setInterval(applySlogan, 8000);
   }
