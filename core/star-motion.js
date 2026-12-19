@@ -16,7 +16,7 @@
   if (typeof window === 'undefined' || typeof document === 'undefined') return;
   if (location.protocol === 'plugin:') return;
 
-  const STATE_KEY = '__agyStarMotionRuntimeV12_8';
+  const STATE_KEY = '__agyStarMotionRuntimeV13_5';
   const PREF_KEY = 'agyStarMotionPrefsV1';
   const EMPTY_PROFILE = { orbits: [], nativeJewels: [] };
   for (const oldKey of [
@@ -49,6 +49,14 @@
     '__agyStarMotionRuntimeV12_5',
     '__agyStarMotionRuntimeV12_6',
     '__agyStarMotionRuntimeV12_7',
+    '__agyStarMotionRuntimeV12_8',
+    '__agyStarMotionRuntimeV12_9',
+    '__agyStarMotionRuntimeV12_10',
+    '__agyStarMotionRuntimeV13_0',
+    '__agyStarMotionRuntimeV13_1',
+    '__agyStarMotionRuntimeV13_2',
+    '__agyStarMotionRuntimeV13_3',
+    '__agyStarMotionRuntimeV13_4',
     STATE_KEY
   ]) {
     try { window[oldKey]?.destroy?.(); } catch (_) {}
@@ -564,8 +572,20 @@
     g.arc(0, 0, size * 0.24, 0, Math.PI * 2);
     g.fill();
 
-    const diagR = size * 0.15;
-    const diagW = size * 0.014;
+    // Helper: True razor-slender concave 4-point star via cubic Bezier (midpoint waist ~0.125*R vs quadratic's fat 0.25*R!)
+    const traceSlimStar = (rx, ry, k = 0.01) => {
+      const cx0 = rx * k;
+      const cy0 = ry * k;
+      g.beginPath();
+      g.moveTo(0, -ry);
+      g.bezierCurveTo(0, -cy0, cx0, 0, rx, 0);
+      g.bezierCurveTo(cx0, 0, 0, cy0, 0, ry);
+      g.bezierCurveTo(0, cy0, -cx0, 0, -rx, 0);
+      g.bezierCurveTo(-cx0, 0, 0, -cy0, 0, -ry);
+      g.closePath();
+    };
+
+    const diagR = size * 0.14;
     g.save();
     g.rotate(Math.PI / 4);
     const diagGrad = g.createRadialGradient(0, 0, 0, 0, 0, diagR);
@@ -573,13 +593,7 @@
     diagGrad.addColorStop(0.55, cfg.tip);
     diagGrad.addColorStop(1, cfg.tipFade);
     g.fillStyle = diagGrad;
-    g.beginPath();
-    g.moveTo(0, -diagR);
-    g.quadraticCurveTo(diagW * 0.38, -diagW * 0.38, diagR, 0);
-    g.quadraticCurveTo(diagW * 0.38, diagW * 0.38, 0, diagR);
-    g.quadraticCurveTo(-diagW * 0.38, diagW * 0.38, -diagR, 0);
-    g.quadraticCurveTo(-diagW * 0.38, -diagW * 0.38, 0, -diagR);
-    g.closePath();
+    traceSlimStar(diagR, diagR, 0.01);
     g.fill();
     g.restore();
 
@@ -589,24 +603,11 @@
     mainGrad.addColorStop(0.76, cfg.tip);
     mainGrad.addColorStop(1, cfg.tipFade);
     g.fillStyle = mainGrad;
-    g.beginPath();
-    g.moveTo(0, -Ry);
-    g.quadraticCurveTo(waist * 0.45, -waist * 0.45, Rx, 0);
-    g.quadraticCurveTo(waist * 0.45, waist * 0.45, 0, Ry);
-    g.quadraticCurveTo(-waist * 0.45, waist * 0.45, -Rx, 0);
-    g.quadraticCurveTo(-waist * 0.45, -waist * 0.45, 0, -Ry);
-    g.closePath();
+    traceSlimStar(Rx, Ry, 0.012);
     g.fill();
 
-    const sw = waist * 0.54;
     g.fillStyle = 'rgba(255, 255, 255, 0.94)';
-    g.beginPath();
-    g.moveTo(0, -Ry * 0.62);
-    g.quadraticCurveTo(sw * 0.4, -sw * 0.4, Rx * 0.62, 0);
-    g.quadraticCurveTo(sw * 0.4, sw * 0.4, 0, Ry * 0.62);
-    g.quadraticCurveTo(-sw * 0.4, sw * 0.4, -Rx * 0.62, 0);
-    g.quadraticCurveTo(-sw * 0.4, -sw * 0.4, 0, -Ry * 0.62);
-    g.closePath();
+    traceSlimStar(Rx * 0.62, Ry * 0.62, 0.005);
     g.fill();
 
     g.restore();
@@ -662,76 +663,66 @@
     g.save();
     g.translate(cx, cy);
 
-    // 1. Soft atmospheric optical Airy halo (smooth exponential-like falloff)
-    const haloR = size * (tier === 2 ? 0.34 : (tier === 1 ? 0.30 : 0.28));
+    // 1. Soft atmospheric optical Airy halo (restrained radius on tier>=1 so core never reads as a round ball + cross!)
+    const haloR = size * (tier === 2 ? 0.28 : (tier === 1 ? 0.24 : 0.28));
     const halo = g.createRadialGradient(0, 0, 0, 0, 0, haloR);
-    halo.addColorStop(0, pal.core);
-    halo.addColorStop(0.20, pal.inner);
-    halo.addColorStop(0.50, pal.mid);
+    halo.addColorStop(0, pal.inner);
+    halo.addColorStop(0.32, pal.mid);
     halo.addColorStop(1, pal.zero);
     g.fillStyle = halo;
     g.beginPath();
     g.arc(0, 0, haloR, 0, Math.PI * 2);
     g.fill();
 
-    // 2. For mid (tier 1) & bright primary stars (tier 2): seamless squashed radial lens-flare diffraction rays
-    //    (Naturally tapered to razor tips & fading smoothly to zero — NEVER a hard '+' stick!)
-    if (tier >= 1) {
-      const rayV = size * (tier === 2 ? 0.48 : 0.34);
-      const rayH = rayV * 0.80;
-      const thin = tier === 2 ? 0.068 : 0.082;
-      const flareAlpha = tier === 2 ? 0.92 : 0.56;
+    // 2. Diverse slender stellar styles across tiers (NEVER fat diamond blocks!):
+    //    - tier 0: pure airy pinpoint star
+    //    - tier 1: pure luminous astronomical star with whisper-fine soft aura (no bulky diamond!)
+    //    - tier 2: razor-slender concave 4-point star via cubic Bezier
+    if (tier === 2) {
+      const rayV = size * 0.46;
+      const rayH = rayV * 0.84;
+      const flareAlpha = 0.92;
 
-      // Vertical soft optical diffraction flare
+      const drawSlimAstroid = (rx, ry, k, fillStyle) => {
+        const cx0 = rx * k;
+        const cy0 = ry * k;
+        g.fillStyle = fillStyle;
+        g.beginPath();
+        g.moveTo(0, -ry);
+        g.bezierCurveTo(0, -cy0, cx0, 0, rx, 0);
+        g.bezierCurveTo(cx0, 0, 0, cy0, 0, ry);
+        g.bezierCurveTo(0, cy0, -cx0, 0, -rx, 0);
+        g.bezierCurveTo(-cx0, 0, 0, -cy0, 0, -ry);
+        g.closePath();
+        g.fill();
+      };
+
+      const outerGrad = g.createRadialGradient(0, 0, 0, 0, 0, rayV);
+      outerGrad.addColorStop(0, pal.core);
+      outerGrad.addColorStop(0.28, pal.rayMid.replace('__A__', (flareAlpha * 0.86).toFixed(3)));
+      outerGrad.addColorStop(0.68, pal.rayOuter.replace('__A__', (flareAlpha * 0.34).toFixed(3)));
+      outerGrad.addColorStop(1, pal.zero);
+      drawSlimAstroid(rayH, rayV, 0.01, outerGrad);
+
+      const innerGrad = g.createRadialGradient(0, 0, 0, 0, 0, rayV * 0.62);
+      innerGrad.addColorStop(0, pal.hot);
+      innerGrad.addColorStop(0.42, pal.core);
+      innerGrad.addColorStop(1, pal.zero);
+      drawSlimAstroid(rayH * 0.66, rayV * 0.66, 0.004, innerGrad);
+
       g.save();
-      g.scale(thin, 1);
-      const fv = g.createRadialGradient(0, 0, 0, 0, 0, rayV);
-      fv.addColorStop(0, pal.core);
-      fv.addColorStop(0.28, pal.rayMid.replace('__A__', (flareAlpha * 0.85).toFixed(3)));
-      fv.addColorStop(0.65, pal.rayOuter.replace('__A__', (flareAlpha * 0.32).toFixed(3)));
-      fv.addColorStop(1, pal.zero);
-      g.fillStyle = fv;
-      g.beginPath();
-      g.arc(0, 0, rayV, 0, Math.PI * 2);
-      g.fill();
+      g.rotate(Math.PI / 4);
+      const diagR = size * 0.13;
+      const dGrad = g.createRadialGradient(0, 0, 0, 0, 0, diagR);
+      dGrad.addColorStop(0, pal.core);
+      dGrad.addColorStop(0.55, pal.rayMid.replace('__A__', '0.38'));
+      dGrad.addColorStop(1, pal.zero);
+      drawSlimAstroid(diagR, diagR, 0.005, dGrad);
       g.restore();
-
-      // Horizontal soft optical diffraction flare
-      g.save();
-      g.scale(1, thin);
-      const fh = g.createRadialGradient(0, 0, 0, 0, 0, rayH);
-      fh.addColorStop(0, pal.core);
-      fh.addColorStop(0.28, pal.rayMid.replace('__A__', (flareAlpha * 0.80).toFixed(3)));
-      fh.addColorStop(0.65, pal.rayOuter.replace('__A__', (flareAlpha * 0.28).toFixed(3)));
-      fh.addColorStop(1, pal.zero);
-      g.fillStyle = fh;
-      g.beginPath();
-      g.arc(0, 0, rayH, 0, Math.PI * 2);
-      g.fill();
-      g.restore();
-
-      // Subtle diagonal whisper bloom on bright primary stars
-      if (tier === 2) {
-        const dR = size * 0.21;
-        for (const ang of [Math.PI / 4, -Math.PI / 4]) {
-          g.save();
-          g.rotate(ang);
-          g.scale(0.085, 1);
-          const fd = g.createRadialGradient(0, 0, 0, 0, 0, dR);
-          fd.addColorStop(0, pal.rayMid.replace('__A__', '0.45'));
-          fd.addColorStop(0.6, pal.rayOuter.replace('__A__', '0.14'));
-          fd.addColorStop(1, pal.zero);
-          g.fillStyle = fd;
-          g.beginPath();
-          g.arc(0, 0, dR, 0, Math.PI * 2);
-          g.fill();
-          g.restore();
-        }
-      }
     }
 
-    // 3. Seamless luminous stellar nucleus (soft-edged, melts directly into halo & flares!)
-    const nucR = size * (tier === 2 ? 0.105 : (tier === 1 ? 0.115 : 0.135));
+    // 3. Seamless luminous stellar nucleus (crisp pinpoint for tier 1/2, soft jewel for tier 0)
+    const nucR = size * (tier === 2 ? 0.068 : (tier === 1 ? 0.095 : 0.135));
     const nuc = g.createRadialGradient(0, 0, 0, 0, 0, nucR);
     nuc.addColorStop(0, pal.hot);
     nuc.addColorStop(0.48, pal.core);
@@ -1027,7 +1018,27 @@
 
   function makeNeedleGlint(randomPhase) {
     const vivid = prefs.mode === 'vivid';
-    const pt = pickBalancedPoint(vivid ? 0.28 : 0.24);
+    let pt = pickBalancedPoint(vivid ? 0.28 : 0.24);
+    for (let tries = 0; tries < 28; tries++) {
+      const cand = pickBalancedPoint(vivid ? 0.28 : 0.24);
+      if (isNearStaticFocalStar(cand.x, cand.y, 52)) continue;
+      let hitFixed = false;
+      for (let j = 0; j < fixedStars.length; j++) {
+        const fs = fixedStars[j];
+        if (fs.tier >= 1) {
+          const dx = cand.x - fs.x;
+          const dy = cand.y - fs.y;
+          if (dx * dx + dy * dy < 38 * 38) {
+            hitFixed = true;
+            break;
+          }
+        }
+      }
+      if (!hitFixed) {
+        pt = cand;
+        break;
+      }
+    }
     return {
       x: pt.x,
       y: pt.y,
@@ -1110,6 +1121,31 @@
     return u > 0.64 && v > 0.08;
   }
 
+  // Normalized (u, v) coordinates of the 22 static hero stars baked into v0.3.3 built-in A wallpapers
+  // Used for cross-layer collision avoidance when displaying original built-in A art!
+  const STATIC_FOCAL_STARS_UV = [
+    [0.269, 0.807], [0.269, 0.173], [0.293, 0.467],
+    [0.080, 0.360], [0.140, 0.190], [0.170, 0.570], [0.110, 0.780], [0.230, 0.730],
+    [0.360, 0.170], [0.410, 0.360], [0.470, 0.540], [0.420, 0.730],
+    [0.520, 0.240], [0.550, 0.440], [0.510, 0.800], [0.580, 0.630], [0.310, 0.480],
+    [0.554, 0.124], [0.242, 0.113], [0.352, 0.274], [0.246, 0.574], [0.525, 0.619]
+  ];
+
+  function isNearStaticFocalStar(x, y, guardPx = 44) {
+    const { isB, followsOriginalArt } = getWallpaperState();
+    if (!followsOriginalArt || isB) return false;
+    const cm = getCoverMetrics();
+    const gSq = guardPx * guardPx;
+    for (let j = 0; j < STATIC_FOCAL_STARS_UV.length; j++) {
+      const sx = cm.ox + STATIC_FOCAL_STARS_UV[j][0] * cm.drawW;
+      const sy = cm.oy + STATIC_FOCAL_STARS_UV[j][1] * cm.drawH;
+      const dx = x - sx;
+      const dy = y - sy;
+      if (dx * dx + dy * dy < gSq) return true;
+    }
+    return false;
+  }
+
   // Generate optical fixed-position twinkling starfield:
   // - Exact 61% upper half / 39% lower half asymmetric vertical distribution
   // - Strictly 50% warm yellow & 50% crisp white (balanced in both halves)
@@ -1122,7 +1158,14 @@
     // Showcase overdrive: +40% then +18% fixed optical stars (108 -> 151 -> 178)
     const count = showcase ? 178 : (starburst ? 108 : (vivid ? 82 : 46));
     const upperCount = Math.round(count * 0.61); // Exact 61% upper half, 39% lower half!
-    const minDistSq = (showcase ? 17 : (starburst ? 23 : (vivid ? 27 : 38))) ** 2;
+    const minDistSq = (showcase ? 14 : (starburst ? 18 : (vivid ? 20 : 26))) ** 2;
+    const { isB, followsOriginalArt } = getWallpaperState();
+    const useStaticGuard = followsOriginalArt && !isB;
+    const staticGuardSq = 44 * 44;
+    const cm = getCoverMetrics();
+    const staticPts = useStaticGuard
+      ? STATIC_FOCAL_STARS_UV.map(([u, v]) => ({ x: cm.ox + u * cm.drawW, y: cm.oy + v * cm.drawH }))
+      : [];
     fixedStars = [];
 
     for (let i = 0; i < count; i++) {
@@ -1131,7 +1174,7 @@
       let sy = 0;
       let placed = false;
 
-      for (let tries = 0; tries < 28; tries++) {
+      for (let tries = 0; tries < 44; tries++) {
         const x = (0.02 + Math.random() * 0.66) * w;
         const y = isUpper
           ? (0.025 + Math.random() * 0.47) * h
@@ -1140,6 +1183,16 @@
         if (isOnCharacterBody(x, y)) continue;
 
         let tooClose = false;
+        for (let k = 0; k < staticPts.length; k++) {
+          const dx = staticPts[k].x - x;
+          const dy = staticPts[k].y - y;
+          if (dx * dx + dy * dy < staticGuardSq) {
+            tooClose = true;
+            break;
+          }
+        }
+        if (tooClose) continue;
+
         for (let j = 0; j < fixedStars.length; j++) {
           const dx = fixedStars[j].x - x;
           const dy = fixedStars[j].y - y;
@@ -1155,12 +1208,7 @@
           break;
         }
       }
-      if (!placed) {
-        sx = (0.025 + Math.random() * 0.60) * w;
-        sy = isUpper
-          ? (0.035 + Math.random() * 0.45) * h
-          : (0.515 + Math.random() * 0.44) * h;
-      }
+      if (!placed) continue;
 
       // Strictly 50% warm starlight yellow, 50% crisp moon-white
       const isYellow = (i % 2 === 0);

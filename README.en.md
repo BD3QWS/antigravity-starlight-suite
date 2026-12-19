@@ -2,11 +2,11 @@
 
 # ✦ Antigravity Starlight Suite
 
-**Non-invasive Dynamic Composer Dioramas + 5-Act Cinema Showcase + Live Quota Weather (`v0.3.2`), 110+ Line Multi-Context 6-State Pet, `Antigravity, GO!!!` Launch Splash, Starlight Theme, Starburst Comet Engine, Reasoning Effort Slider & Optional `zh-CN` Localization Suite for Google Antigravity**
+**Non-invasive Spotless Dual-Style Master Wallpapers + Built-in Browser Cutout (`v0.3.3`), Dynamic Composer Dioramas + 5-Act Cinema Showcase + Live Quota Weather, 110+ Line Multi-Context 6-State Pet, `Antigravity, GO!!!` Launch Splash, Starburst Comet Engine, Reasoning Effort Slider & Optional `zh-CN` Localization Suite for Google Antigravity**
 
 > **License Scope**: Code is **MIT** / Character & artwork assets are **non-commercial** (see [`NOTICE.md`](./NOTICE.md)) · **Security**: Local CDP port binds strictly to **`127.0.0.1`** (never exposed to LAN or Internet)
 
-[![Version](https://img.shields.io/badge/Release-v0.3.2_Composer_Cinema_%2B_Live_Weather_%2B_110%2B_Lines-8b5cf6.svg)](#v032-dynamic-composer-dioramas-preview)
+[![Version](https://img.shields.io/badge/Release-v0.3.3_Spotless_Wallpapers_%2B_Browser_Cutout_%2B_Star_Polish-8b5cf6.svg)](#v033-live--roadmap)
 [![License: MIT](https://img.shields.io/badge/License-MIT_(Code)-7c5cff.svg)](./LICENSE)
 [![Zero Invasive](https://img.shields.io/badge/Injection-100%25_Zero--Invasive_CDP-38bdf8.svg)](#how-it-works)
 [![i18n](https://img.shields.io/badge/Localization-Optional_zh--CN_Pack-f472b6.svg)](#installation)
@@ -44,7 +44,7 @@ English | [简体中文](./README.md)
 
 ---
 
-## ✨ What's Inside (`v0.3.2`)
+## ✨ What's Inside (`v0.3.3`)
 
 One zero-dependency, **100% non-invasive** suite that transforms Google Antigravity's desktop UI via local Chrome DevTools Protocol (CDP) runtime injection — **never touching `Antigravity.app`, `Antigravity.exe`, or `app.asar`**.
 
@@ -60,7 +60,7 @@ One zero-dependency, **100% non-invasive** suite that transforms Google Antigrav
   - **Live 8-State Quota Weather (preview anytime via Panel → `Preview 8`)**: radiant bonus gold stars for Unlimited → calm mist & slower astrolabe at `1–19%` → gently falling ice-blue **star-snow** at `0%` → drifting dusk storm clouds with subtle flashes on `503` overload;
   - **🎬 One-Click 5-Act Cinema Showcase (New in `v0.3.2`)**: click **`🎬 Cinema`** in the switcher panel to auto-collapse the panel and play a 7s choreographed micro-theater — always opens in dark twilight, unveils the three diorama landmarks via a curved ink-gold brush stroke with awakening halos, sweeps wing-wake gossamer silk clouds, falling petals, and gliding ground-rail reflections across the composer while crossfading seamlessly into Lavender Dawn, displays a Song-style calligraphic title & cinnabar seal stamp, and automatically crossfades back to your original wallpaper without mutating saved preferences;
   - **Automatic Day/Night Palette Sync**: seamlessly adapts between deep violet-gold night and soft celadon-violet ink-wash light themes.
-- **Physical Layer Protection & Clean Home Screen**: sinks cleanly to `z-index: -1` inside `#root` under the transparent Starlight skin so workspace UI (AI question cards, approvals, Model / Usage popovers, chat text) always stays strictly on top; hides cluttering home-screen prompt suggestions and stays visible in Showcase Mode.
+- **Physical Layer Protection & Whitelist Dock Riding (Upgraded in `v0.3.3`)**: sinks cleanly to `z-index: -1` inside `#root` under the transparent Starlight skin so workspace UI always stays strictly on top; uses 24-level main-scroller rejection + an interactive form-button whitelist (100% immune to DSH chat bubble false positives) to ride cleanly atop normal question/approval cards (`≤ 420px`) while smoothly fading out on extra-tall cards (`> 420px`) for zero bleed-through; includes native built-in browser `evenodd` wallpaper cutouts (`#11`), clean home-screen suggestion hiding, and Showcase Mode support.
 
 ### 1. 🚀 `Antigravity, GO!!!` Cold-Boot Launch Splash, Starlight Wallpapers & 8-State Almanac (`star-skin.js`)
 - **🚀 New in `v0.2.2` — `Antigravity, GO!!!` Rocket Liftoff Splash Screen**:
@@ -179,16 +179,21 @@ node scripts/launch-starlight.mjs --bundle dist/custom.js
 
 ---
 
-## 🗺️ `v0.3.2` Live & Roadmap
+## 🗺️ `v0.3.3` Live & Roadmap
 
 - ✅ **Live in `v0.2.x`**: 4-Tier Dynamic Sky (`Soft` / `Vivid` / `Starburst` / `Off`) + Showcase Mode + 8-State Almanac + Windows GUI Installer + 4-Slot Wallpaper Studio + Full EN/`zh-CN` Runtime + `--no-skin` Mode + 🚀 `Antigravity, GO!!!` Launch Splash (`v0.2.2`) + 🐱 6-State Live2D Official `runState` Synced Pet (`v0.2.4`).
 - ✅ **🌌 `v0.3.1` Stable Live**: Dynamic Composer Dioramas (**Starlight Orbit** × **Violet Mist Mountain**) + **Whole-Bar Coordinated Send Messengers** + **8-State Live Quota Weather** + physical `z-index: -1` workspace layering + clean home-screen suggestion hiding + Showcase Mode support + **110+ line bilingual multi-context pet quote engine**.
 - ✅ **🎬 `v0.3.2` Stable Live**: One-click **5-Act Composer Cinema Showcase** (ink-gold brush scroll unveil, crane/butterfly wing-wake silk clouds, ground reflections & petal water ripples, Song-style seal calligraphy) + zero-side-effect **Night → Dawn wallpaper crossfade with seamless auto-restore**.
+- ✅ **✨ `v0.3.3` Stable Live**:
+  - **Dual-Style Spotless Master Wallpapers**: Lavender upgraded to minimalist ice-porcelain morning clouds (`V4.8`) and Twilight upgraded to deep velvety nebula with 1:1 hairline double star-orbits & balanced champagne-gold accents (`V4.8+`) — zero vertical noise lines, zero muddy spots, 100% untouched original character pixels;
+  - **Slender Optical Stars & Cross-Layer Clearance (`star-motion.js` V13_5)**: cubic-Bezier razor-slender concave star sprites eliminating bulky diamond shapes, plus cross-layer collision clearance around all 22 baked hero stars & needle glints;
+  - **Smart Whitelist Dock Riding (`star-composer.js` V24)**: 24-level chat-scroller exclusion + interactive dock-card whitelist preventing false lifts on DSH glass chat bubbles, riding neatly on compact cards (`≤ 420px`) and fading out cleanly on extra-tall cards (`> 420px`);
+  - **Community Fixes Merged (Thanks `@BD3QWS` · PR #11)**: built-in browser `WebContentsView` `evenodd` wallpaper cutout, browser URL bar auto-ink double-render fix, dark-on-dark auto-ink cascade fix for opaque panels, and Windows installer parent-first process close race fix.
 - **🌸 `v0.3.x` Next Polish**: the 3rd composer diorama preset (**Starlight Lily Garden**).
 - **🎬 `v0.4.0` Dynamic Animation Milestone**:
   - **Live Character Wallpapers**: I2V loop-locked animated character wallpapers fused with code-driven optical starlight;
   - **Animated Character Launch Splash**: cinema-grade animated character greeting transitioning into the Starlight workspace.
-- **✨ `v0.5.0` Full-Surface Aesthetic Polish Milestone**: spotless sky backdrop cleanup (removing hazy background bokeh spots) + unified sidebar, timeline & micro-interaction visual polish.
+- **✨ `v0.5.0` Full-Surface Aesthetic Polish Milestone**: unified sidebar, timeline & micro-interaction visual polish across the entire workspace.
 
 ---
 

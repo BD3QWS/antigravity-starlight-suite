@@ -4,7 +4,7 @@
   if (typeof window === 'undefined' || typeof document === 'undefined') return;
   if (location.protocol === 'plugin:') return;
 
-  const STATE_KEY = '__agyStarComposerRuntimeV21';
+  const STATE_KEY = '__agyStarComposerRuntimeV24';
   const PREF_KEY = 'agyStarComposerPrefsV1';
   const VALID_PRESETS = new Set(['orbit', 'mountain', 'off']);
   for (const oldKey of [
@@ -28,6 +28,9 @@
     '__agyStarComposerRuntimeV18',
     '__agyStarComposerRuntimeV19',
     '__agyStarComposerRuntimeV20',
+    '__agyStarComposerRuntimeV21',
+    '__agyStarComposerRuntimeV22',
+    '__agyStarComposerRuntimeV23',
     STATE_KEY
   ]) {
     try { window[oldKey]?.destroy?.(); } catch (_) {}
@@ -1161,18 +1164,21 @@
     return false;
   }
 
-  function isInsideMainChatScroll(el, comp) {
+  const DOCK_ACTION_BTN_RE = /^(?:跳过|继续|提交|批准|允许|拒绝|取消|发送|排队|确认|下一步|Skip|Continue|Submit|Approve|Allow|Reject|Deny|Cancel|Confirm|Next|Queued|Dismiss|Accept|Decline)$/i;
+
+  function isInsideMainChatScrollDeep(el, comp) {
     let cur = el;
-    for (let i = 0; i < 10 && cur && cur !== document.body; i += 1) {
+    for (let i = 0; i < 24 && cur && cur !== document.body && cur !== document.documentElement; i += 1) {
       if (cur === comp || cur.contains(comp)) return false;
-      if (cur.matches && cur.matches('[role="log"], [aria-label="Agent response"], [aria-label="智能体回复"]')) {
+      if (cur.matches?.('[role="log"], [aria-label="Agent response"], [aria-label="智能体回复"], article')) {
         return true;
       }
       try {
         const cs = getComputedStyle(cur);
         if ((cs.overflowY === 'auto' || cs.overflowY === 'scroll') && cur.scrollHeight > cur.clientHeight + 24) {
           const r = cur.getBoundingClientRect();
-          if (r.height > Math.max(280, window.innerHeight * 0.45) && !hasRoundedCardSurface(cur)) {
+          // Main chat transcript scroller is tall and does not itself look like a bounded dock card
+          if (r.height > Math.max(260, window.innerHeight * 0.42) && !hasRoundedCardSurface(cur)) {
             return true;
           }
         }
@@ -1182,92 +1188,113 @@
     return false;
   }
 
-  let lastAnchorProbeAt = 0;
-  let cachedDockLift = 0;
+  function isInteractiveComposerDockCard(el, comp, baseRect) {
+    if (!el || el === comp || el.contains(comp) || comp.contains(el)) return false;
+    if (el.id === 'agy-star-composer-stage' || el.hasAttribute('data-agy-star-ui') || el.hasAttribute('data-agy-showcase-suggest')) return false;
+    if (isInsideMainChatScrollDeep(el, comp)) return false;
+    if (el.querySelector?.('[role="log"], [aria-label="Agent response"], [aria-label="智能体回复"]')) return false;
+    try {
+      const cs = getComputedStyle(el);
+      if (cs.display === 'none' || cs.visibility === 'hidden' || parseFloat(cs.opacity || '1') < 0.1) return false;
+      const isCard = hasRoundedCardSurface(el);
+      if (!isCard) return false;
+      const sr = el.getBoundingClientRect();
+      const alignedW = sr.width >= baseRect.width * 0.62 && sr.width <= baseRect.width + 64;
+      const alignedX = Math.abs(sr.left - baseRect.left) <= 48;
+      if (!alignedW || !alignedX || sr.height < 28) return false;
 
-  function resolveComposerAnchorTop(comp, baseRect) {
-    const now = performance.now();
-    if (now - lastAnchorProbeAt < 120) {
-      return baseRect.top - cachedDockLift;
-    }
-    lastAnchorProbeAt = now;
-
-    const maxCardH = Math.min(560, Math.round(window.innerHeight * 0.68));
-    let anchorTop = baseRect.top;
-
-    // Pass 1: Sibling/ancestor dock cards stacked above the composer (Queued messages, ask_question, approval cards)
-    let node = comp;
-    for (let depth = 0; depth < 4 && node && node.parentElement; depth += 1) {
-      const parent = node.parentElement;
-      if (parent === document.body || parent === document.documentElement) break;
-      const pr = parent.getBoundingClientRect();
-      if (pr.width > baseRect.width + 96) break;
-
-      for (const sib of parent.children) {
-        if (sib === node || sib.id === 'agy-star-composer-stage' || sib.hasAttribute('data-agy-showcase-suggest')) continue;
-        if (sib.contains(comp)) continue;
-        try {
-          const cs = getComputedStyle(sib);
-          if (cs.display === 'none' || cs.visibility === 'hidden' || parseFloat(cs.opacity || '1') < 0.1) continue;
-          const sr = sib.getBoundingClientRect();
-          const alignedW = sr.width >= baseRect.width * 0.65 && sr.width <= baseRect.width + 44;
-          const alignedX = Math.abs(sr.left - baseRect.left) <= 36;
-          const touchingTop = sr.bottom <= anchorTop + 20 && sr.bottom >= anchorTop - 32;
-          const cardHeight = sr.height >= 24 && sr.height <= maxCardH;
-          if (alignedW && alignedX && touchingTop && cardHeight && !isInsideMainChatScroll(sib, comp)) {
-            const isCard = hasRoundedCardSurface(sib) || (sib.firstElementChild && hasRoundedCardSurface(sib.firstElementChild));
-            if (isCard) {
-              anchorTop = Math.min(anchorTop, sr.top);
-            }
-          }
-        } catch (_) {}
+      // Strong whitelist fingerprint: must be a real interactive dock card (ask_question / approval / queued bar),
+      // NEVER a passive chat markdown bubble!
+      const btns = el.querySelectorAll('button, [role="button"]');
+      let hasActionBtn = false;
+      for (const b of btns) {
+        const t = (b.textContent || '').trim();
+        if (DOCK_ACTION_BTN_RE.test(t)) {
+          hasActionBtn = true;
+          break;
+        }
       }
-      node = parent;
-    }
+      const hasFormInput = Boolean(el.querySelector('input, textarea, [role="radio"], [role="option"], [role="checkbox"]'));
+      const hasPager = /\b\d+\s*\/\s*\d+\b/.test((el.textContent || '').slice(0, 220));
+      const isCompactDockBar = sr.height <= 96 && btns.length >= 1;
+      if (!hasActionBtn && !hasFormInput && !hasPager && !isCompactDockBar) return false;
 
-    // Pass 2: Piercing hit-test via elementsFromPoint (catches cross-DOM / portal / tall ask_question cards!)
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  let lastDockProbeAt = 0;
+  let cachedDockResult = { lift: 0, hideForTallCard: false };
+
+  function probeComposerDockCard(comp, baseRect) {
+    const now = performance.now();
+    if (now - lastDockProbeAt < 120) return cachedDockResult;
+    lastDockProbeAt = now;
+
+    // Relaxed C strategy: ride cleanly atop interactive dock cards <= 420px; softly hide on ultra-tall cards (>420px)
+    // so reading long questions stays 100% crisp with zero bleed-through!
+    const maxRideH = Math.min(420, Math.round(window.innerHeight * 0.54));
+    let anchorTop = baseRect.top;
+    let totalCardH = 0;
+    let foundTallCard = false;
+
+    // Pass 1: Piercing hit-test right above composer (catches portal / sibling / floating ask_question cards!)
+    // Completely safe from DSH chat bubbles thanks to deep 24-level chat-scroller rejection + action-button whitelist!
     if (typeof document.elementsFromPoint === 'function') {
       for (let pass = 0; pass < 2; pass += 1) {
-        const probeY = anchorTop - 16;
-        if (probeY < 36) break;
-        let lifted = false;
+        let matchedRect = null;
+        const probeOffsets = [14, 28, 44];
         const xs = [
-          Math.round(baseRect.left + Math.min(72, baseRect.width * 0.16)),
           Math.round(baseRect.left + baseRect.width * 0.5),
-          Math.round(baseRect.right - Math.min(72, baseRect.width * 0.16))
+          Math.round(baseRect.left + Math.min(90, baseRect.width * 0.2)),
+          Math.round(baseRect.right - Math.min(90, baseRect.width * 0.2))
         ];
-        for (const px of xs) {
-          if (px < 0 || px > window.innerWidth) continue;
-          const hits = document.elementsFromPoint(px, probeY);
-          for (const hit of hits) {
-            if (!hit || hit.closest?.('[data-agy-star-ui], [data-agy-showcase-suggest]') || comp.contains(hit)) continue;
-            let cand = hit;
-            for (let up = 0; up < 7 && cand && cand !== document.body; up += 1) {
-              if (cand === comp || cand.contains(comp)) break;
-              if (hasRoundedCardSurface(cand) && !isInsideMainChatScroll(cand, comp)) {
-                const cr = cand.getBoundingClientRect();
-                const alignedW = cr.width >= baseRect.width * 0.65 && cr.width <= baseRect.width + 48;
-                const alignedX = Math.abs(cr.left - baseRect.left) <= 38;
-                const touchingTop = cr.bottom <= anchorTop + 26 && cr.bottom >= anchorTop - 36;
-                const cardHeight = cr.height >= 24 && cr.height <= maxCardH;
-                if (alignedW && alignedX && touchingTop && cardHeight && cr.top < anchorTop - 10) {
-                  anchorTop = cr.top;
-                  lifted = true;
-                  break;
+        for (const dy of probeOffsets) {
+          const probeY = anchorTop - dy;
+          if (probeY < 28) break;
+          for (const px of xs) {
+            if (px < 0 || px > window.innerWidth) continue;
+            const hits = document.elementsFromPoint(px, probeY);
+            for (const hit of hits) {
+              if (!hit || hit.closest?.('[data-agy-star-ui], [data-agy-showcase-suggest]') || comp.contains(hit)) continue;
+              let cand = hit;
+              for (let up = 0; up < 10 && cand && cand !== document.body; up += 1) {
+                if (cand === comp || cand.contains(comp)) break;
+                if (isInteractiveComposerDockCard(cand, comp, baseRect)) {
+                  const cr = cand.getBoundingClientRect();
+                  const touchingTop = cr.bottom <= anchorTop + 28 && cr.bottom >= anchorTop - 48;
+                  if (touchingTop && cr.top < anchorTop - 16) {
+                    matchedRect = cr;
+                    break;
+                  }
                 }
+                cand = cand.parentElement;
               }
-              cand = cand.parentElement;
+              if (matchedRect) break;
             }
-            if (lifted) break;
+            if (matchedRect) break;
           }
-          if (lifted) break;
+          if (matchedRect) break;
         }
-        if (!lifted) break;
+        if (!matchedRect) break;
+        const nextLift = baseRect.top - matchedRect.top;
+        if (nextLift <= maxRideH && matchedRect.top - 53 >= 48) {
+          anchorTop = Math.min(anchorTop, matchedRect.top);
+          totalCardH = nextLift;
+        } else {
+          foundTallCard = true;
+          break;
+        }
       }
     }
 
-    cachedDockLift = Math.max(0, baseRect.top - anchorTop);
-    return anchorTop;
+    cachedDockResult = {
+      lift: foundTallCard ? 0 : Math.max(0, totalCardH),
+      hideForTallCard: foundTallCard
+    };
+    return cachedDockResult;
   }
 
   function syncGeometry() {
@@ -1288,11 +1315,11 @@
       }
     }
     const r = comp.getBoundingClientRect();
-    const anchorTop = resolveComposerAnchorTop(comp, r);
+    const dock = probeComposerDockCard(comp, r);
     const w = Math.round(r.width);
     const left = Math.round(r.left);
-    const top = Math.round(anchorTop - 53);
-    stageEl.classList.toggle('occluded', top < 24);
+    const top = Math.round(r.top - dock.lift - 53);
+    stageEl.classList.toggle('occluded', dock.hideForTallCard || top < 24);
     stageEl.style.left = `${left}px`;
     stageEl.style.top = `${top}px`;
     stageEl.style.width = `${w}px`;
