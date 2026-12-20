@@ -256,13 +256,12 @@
       }
       html.agy-star-on [data-agy-star-browser-hole] {
         background-color: transparent !important;
-        background-image: none !important;
         backdrop-filter: none !important;
         -webkit-backdrop-filter: none !important;
       }
       html.agy-star-on #root, html.agy-star-on #app {
         position: relative !important;
-        z-index: 1 !important;
+        z-index: 0 !important;
         background: transparent !important;
       }
 
@@ -1096,6 +1095,7 @@
       if (browserInfo.panes.some((p) => p === el || el.contains(p) || p.contains(el))) continue;
       const cs = getComputedStyle(el);
       if (cs.position === 'fixed') continue;
+      if (cs.backgroundImage && cs.backgroundImage.includes('url(')) continue;
       const z = Number(cs.zIndex);
       if (Number.isFinite(z) && z >= 10) continue;
       const r = el.getBoundingClientRect();
@@ -1135,6 +1135,7 @@
       if (el.closest('[data-agy-star-topbar], .surface-composer, .bg-sidebar, aside, nav, [role="navigation"], [data-testid="user-message-bubble"], .agy-user-bubble, .agy-user-bubble-frame')) continue;
       const cs = getComputedStyle(el);
       if (cs.position === 'fixed') continue;
+      if (cs.backgroundImage && cs.backgroundImage.includes('url(')) continue;
       const z = Number(cs.zIndex);
       if (Number.isFinite(z) && z >= 10) continue;
       const r = el.getBoundingClientRect();
@@ -1439,12 +1440,16 @@
   }
 
   function isVisibleRect(r) {
-    return r && r.width > 0 && r.height > 0 && r.right > 0 && r.bottom > 0 &&
+    if (!r) return false;
+    const w = Number.isFinite(r.width) ? r.width : (r.right - r.left);
+    const h = Number.isFinite(r.height) ? r.height : (r.bottom - r.top);
+    return w > 0 && h > 0 && r.right > 0 && r.bottom > 0 &&
       r.left < (window.innerWidth || 0) && r.top < (window.innerHeight || 0);
   }
 
   function detectBrowserHoles() {
-    if (!root) return { holes: [], panes: [], holeEls: [] };
+    const searchRoot = document.body || root;
+    if (!searchRoot) return { holes: [], panes: [], holeEls: [] };
     const raw = [];
     const seenBars = new Set();
     const allPanes = new Set();
@@ -1468,8 +1473,67 @@
       raw.push({ el, pane: effPane, bar: bar || null, rect: clamped });
     };
 
+    // Detector 0: Native Antigravity browser hole container (.browser-hole-ancestor)
+    for (const anc of searchRoot.querySelectorAll('.browser-hole-ancestor')) {
+      if (anc.closest(excludeSel)) continue;
+      if (anc.querySelector('.browser-hole-ancestor')) continue;
+      const ancRect = anc.getBoundingClientRect();
+      if (!isVisibleRect(ancRect) || ancRect.width < 160 || ancRect.height < 120) continue;
+
+      let barEl = null;
+      let toolbarBottom = ancRect.top;
+      for (const cand of anc.querySelectorAll('div, header, nav, form')) {
+        if (cand.closest('[data-agy-star-ui], [role="menu"], [role="dialog"], [role="tooltip"]')) continue;
+        const cr = cand.getBoundingClientRect();
+        if (cr.top > ancRect.top + 8 || cr.height < 24 || cr.height > 64 || cr.width < ancRect.width - 32) continue;
+        if (!cand.querySelector('input, [role="textbox"], button')) continue;
+        if (!barEl || cr.bottom > toolbarBottom) {
+          barEl = cand;
+          toolbarBottom = cr.bottom;
+        }
+      }
+      if (barEl) seenBars.add(barEl);
+
+      let holeEl = null;
+      let holeRect = null;
+      let bestArea = 0;
+      const minW = Math.max(160, ancRect.width - 32);
+      for (const child of anc.querySelectorAll('div, section, main, webview')) {
+        if (barEl && (child === barEl || child.contains(barEl) || barEl.contains(child))) continue;
+        if (child.closest('[data-agy-star-ui], [role="menu"], [role="dialog"], [role="tooltip"]')) continue;
+        const cr = child.getBoundingClientRect();
+        if (cr.top < toolbarBottom - 4 || cr.height < 100 || cr.width < minW) continue;
+        const area = cr.width * cr.height;
+        if (area > bestArea + 1) {
+          bestArea = area;
+          const top = Math.max(cr.top, toolbarBottom);
+          holeEl = child;
+          holeRect = {
+            left: cr.left,
+            top,
+            right: cr.right,
+            bottom: cr.bottom,
+            width: cr.right - cr.left,
+            height: cr.bottom - top
+          };
+        }
+      }
+      if (!holeRect) {
+        holeEl = anc;
+        holeRect = {
+          left: ancRect.left,
+          top: toolbarBottom,
+          right: ancRect.right,
+          bottom: ancRect.bottom,
+          width: ancRect.width,
+          height: ancRect.bottom - toolbarBottom
+        };
+      }
+      pushHoleForRect(holeEl, anc, barEl, holeRect);
+    }
+
     // Detector 1: Explicit webview or browser viewport testid elements
-    const explicitViews = root.querySelectorAll(
+    const explicitViews = searchRoot.querySelectorAll(
       'webview, [data-testid*="browser-view" i], [data-testid*="browser-viewport" i], [data-testid*="browser-content" i], [data-testid*="webview-container" i]'
     );
     for (const el of explicitViews) {
@@ -1481,8 +1545,19 @@
     }
 
     const inspectToolbarBar = (bar) => {
-      if (!bar || seenBars.has(bar) || bar.closest(excludeSel)) return;
+      if (!bar || bar.closest(excludeSel)) return;
       if (bar.matches('[data-agy-star-topbar], [role="tablist"], [aria-label="File Viewer header"]') || bar.closest('[data-agy-star-topbar], [role="tablist"], [aria-label="File Viewer header"]')) return;
+      for (let d = 0; d < 3 && bar.parentElement; d++) {
+        const pe = bar.parentElement;
+        if (pe.matches('#root, #app, body, [data-agy-star-topbar], [role="tablist"], [data-agy-star-sidebar]')) break;
+        const pr = pe.getBoundingClientRect();
+        if (pr.height <= 64 && pr.top >= 20 && pr.width >= 180) {
+          bar = pe;
+        } else {
+          break;
+        }
+      }
+      if (seenBars.has(bar)) return;
       const barRect = bar.getBoundingClientRect();
       if (barRect.top < 20 || barRect.height < 24 || barRect.height > 64 || barRect.width < 180) return;
       seenBars.add(bar);
@@ -1511,12 +1586,15 @@
         const area = cr.width * cr.height;
         if (area > bestArea + 1) {
           bestArea = area;
+          const top = Math.max(cr.top, barRect.bottom);
           holeEl = child;
           holeRect = {
             left: cr.left,
-            top: Math.max(cr.top, barRect.bottom),
+            top,
             right: cr.right,
-            bottom: cr.bottom
+            bottom: cr.bottom,
+            width: cr.right - cr.left,
+            height: cr.bottom - top
           };
         }
       }
@@ -1526,7 +1604,9 @@
           left: paneRect.left,
           top: barRect.bottom,
           right: paneRect.right,
-          bottom: paneRect.bottom
+          bottom: paneRect.bottom,
+          width: paneRect.right - paneRect.left,
+          height: paneRect.bottom - barRect.bottom
         };
       }
       pushHoleForRect(holeEl, pane, bar, holeRect);
@@ -1536,7 +1616,7 @@
     const urlValRe = /^(?:(?:https?|file|about|chrome|data):\/\/?|localhost(?::\d+)?|(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}(?::\d+)?(?:[/?#]|$)|(?:\d{1,3}\.){3}\d{1,3}(?::\d+)?(?:[/?#]|$))/i;
 
     // Detector 2: Browser navigation toolbar (EN + zh-CN Back/Forward/Refresh/Reload/Stop across aria-label/title/data-tooltip-content)
-    const navButtons = root.querySelectorAll(
+    const navButtons = searchRoot.querySelectorAll(
       'button[aria-label*="Back" i], button[aria-label*="Forward" i], button[aria-label*="Refresh" i], button[aria-label*="Reload" i], button[aria-label*="Stop" i], button[aria-label*="后退"], button[aria-label*="返回"], button[aria-label*="前进"], button[aria-label*="刷新"], button[aria-label*="重新加载"], button[aria-label*="停止"], button[title*="Back" i], button[title*="Forward" i], button[title*="Refresh" i], button[title*="Reload" i], button[title*="Stop" i], button[title*="后退"], button[title*="返回"], button[title*="前进"], button[title*="刷新"], button[title*="重新加载"], button[title*="停止"], button[data-tooltip-content*="Back" i], button[data-tooltip-content*="Forward" i], button[data-tooltip-content*="Refresh" i], button[data-tooltip-content*="Reload" i], button[data-tooltip-content*="Stop" i], button[data-tooltip-content*="后退"], button[data-tooltip-content*="返回"], button[data-tooltip-content*="前进"], button[data-tooltip-content*="刷新"], button[data-tooltip-content*="重新加载"], button[data-tooltip-content*="停止"]'
     );
     const refreshRe = /refresh|reload|stop|刷新|重新加载|停止/i;
@@ -1569,7 +1649,7 @@
 
     // Detector 3: URL <input> / [role="textbox"] fallback (handles bare hostnames like zh.postal.wiki/...)
     const urlHintRe = /(url|address|omnibox|search or enter|网址|地址|链接|搜索或输入)/i;
-    for (const inp of root.querySelectorAll('input, [role="textbox"]')) {
+    for (const inp of searchRoot.querySelectorAll('input, [role="textbox"]')) {
       if (inp.closest(excludeSel) || inp.closest('[data-agy-star-topbar], [aria-label="File Viewer header"]')) continue;
       const ir = inp.getBoundingClientRect();
       if (ir.top < 20 || ir.top > 160 || ir.width < 60) continue;
@@ -1595,7 +1675,7 @@
 
     // Detector 4: Structural browser toolbar fallback (works even with hover-only Radix tooltips & bare domain URLs)
     if (raw.length === 0) {
-      for (const el of root.querySelectorAll('div, header, nav')) {
+      for (const el of searchRoot.querySelectorAll('div, header, nav')) {
         if (seenBars.has(el) || el.closest(excludeSel)) continue;
         if (el.matches('[data-agy-star-topbar], [role="tablist"], [aria-label="File Viewer header"]') || el.closest('[data-agy-star-topbar], [role="tablist"], [aria-label="File Viewer header"]')) continue;
         const r = el.getBoundingClientRect();
@@ -1650,18 +1730,18 @@
     const vw = Math.ceil(Math.max(window.innerWidth || 0, document.documentElement.clientWidth || 0));
     const vh = Math.ceil(Math.max(window.innerHeight || 0, document.documentElement.clientHeight || 0));
     if (vw <= 0 || vh <= 0 || !Array.isArray(rects) || rects.length === 0) return '';
-    const subpaths = [];
+    const pts = [`0px 0px`, `${vw}px 0px`, `${vw}px ${vh}px`, `0px ${vh}px`, `0px 0px`];
     for (const r of rects) {
       const l = Math.max(0, Math.min(vw, Math.round(r.left)));
       const t = Math.max(0, Math.min(vh, Math.round(r.top)));
       const ri = Math.max(0, Math.min(vw, Math.round(r.right)));
       const b = Math.max(0, Math.min(vh, Math.round(r.bottom)));
       if (ri - l >= 4 && b - t >= 4) {
-        subpaths.push(`M${l} ${t} H${ri} V${b} H${l} Z`);
+        pts.push(`${l}px ${t}px`, `${l}px ${b}px`, `${ri}px ${b}px`, `${ri}px ${t}px`, `${l}px ${t}px`, `0px 0px`);
       }
     }
-    if (subpaths.length === 0) return '';
-    return `path(evenodd, "M0 0 H${vw} V${vh} H0 Z ${subpaths.join(' ')}")`;
+    if (pts.length <= 5) return '';
+    return `polygon(evenodd, ${pts.join(', ')})`;
   }
 
   function onUiClickSyncBrowser(e) {
@@ -1744,7 +1824,7 @@
 
     document.documentElement.setAttribute('data-agy-star-browser-open', '1');
     const clipPath = buildBrowserCutoutPath(holes.map((h) => h.rect));
-    if (clipPath !== lastBrowserCutoutKey) {
+    if (clipPath !== lastBrowserCutoutKey || layer.style.clipPath !== clipPath) {
       lastBrowserCutoutKey = clipPath;
       layer.style.clipPath = clipPath;
       layer.style.webkitClipPath = clipPath;
