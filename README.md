@@ -173,4 +173,4 @@ powershell -ExecutionPolicy Bypass -File .\windows\build-installer.ps1
 
 本仓库为 BD3QWS 维护的派生版本。
 
-**本派生版本的共创与维护**：OpenAI Codex、Google Antigravity、Anthropic Claude。
+**本派生版本的共创与维护**：[OpenAI Codex](https://github.com/codex)、[Google Antigravity](https://antigravity.google/)、[Anthropic Claude](https://github.com/claude)。
