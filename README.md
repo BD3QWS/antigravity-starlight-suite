@@ -168,3 +168,9 @@ powershell -ExecutionPolicy Bypass -File .\windows\build-installer.ps1
 
 - 本仓库原创代码、构建脚本与启动器采用 **[MIT License](./LICENSE)** 开源。
 - 角色人设、同人壁纸与上游开源组件署名详见 **[`NOTICE.md`](./NOTICE.md)** 与 **[`ASSETS.md`](./ASSETS.md)**。**严禁任何形式的商用或收费倒卖；版权方如有异议联系即删。**
+
+## 共创与维护
+
+本仓库为 BD3QWS 维护的派生版本。
+
+**本派生版本的共创与维护**：OpenAI Codex、Google Antigravity、Anthropic Claude。
